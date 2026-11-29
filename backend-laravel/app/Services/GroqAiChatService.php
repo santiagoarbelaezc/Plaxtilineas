@@ -28,34 +28,52 @@ class GroqAiChatService implements AiChatClientInterface
             $systemPrompt
         );
 
-        $payload = [
-            'model' => (string) config('services.groq.model', 'openai/gpt-oss-120b'),
-            'messages' => array_merge(
-                [['role' => 'system', 'content' => $promptConProductos]],
-                $mensajes
-            ),
-            'max_tokens' => 1000,
-            'temperature' => 0.7,
-        ];
+        $primaryModel = (string) config('services.groq.model', 'openai/gpt-oss-120b');
+        $fallbackModel = trim((string) config('services.groq.fallback_model', 'llama-3.3-70b-versatile'));
+        $modelsToTry = array_values(array_unique(array_filter([$primaryModel, $fallbackModel])));
 
         $baseUrl = (string) config('services.groq.base_url', 'https://api.groq.com/openai/v1');
+        $lastError = 'Error desconocido en Groq API';
 
-        $response = Http::withToken($apiKey)
-            ->timeout(30)
-            ->post("{$baseUrl}/chat/completions", $payload);
+        foreach ($modelsToTry as $index => $model) {
+            $payload = [
+                'model' => $model,
+                'messages' => array_merge(
+                    [['role' => 'system', 'content' => $promptConProductos]],
+                    $mensajes
+                ),
+                'max_tokens' => 800,
+                'temperature' => 0.6,
+            ];
 
-        if (! $response->successful()) {
-            Log::error('Error en Groq API', [
-                'status' => $response->status(),
-                'body' => $response->body(),
+            $response = Http::withToken($apiKey)
+                ->timeout(25)
+                ->post("{$baseUrl}/chat/completions", $payload);
+
+            if ($response->successful()) {
+                /** @var array{choices?: list<array{message?: array{content?: string}}>} $data */
+                $data = $response->json();
+
+                return $data['choices'][0]['message']['content'] ?? 'Lo siento, no pude procesar tu mensaje.';
+            }
+
+            $status = $response->status();
+            $bodyPreview = mb_substr($response->body(), 0, 300, 'UTF-8');
+            $lastError = "Error en Groq API ({$model}): {$status} - {$bodyPreview}";
+
+            Log::warning('Error en Groq API', [
+                'model' => $model,
+                'status' => $status,
+                'body' => $bodyPreview,
+                'has_fallback' => $index < count($modelsToTry) - 1,
             ]);
-            throw new RuntimeException('Error en Groq API: '.$response->status().' - '.$response->body());
+
+            if (! in_array($status, [404, 413, 429, 500, 502, 503, 504], true)) {
+                break;
+            }
         }
 
-        /** @var array{choices?: list<array{message?: array{content?: string}}>} $data */
-        $data = $response->json();
-
-        return $data['choices'][0]['message']['content'] ?? 'Lo siento, no pude procesar tu mensaje.';
+        throw new RuntimeException($lastError);
     }
 
     /**

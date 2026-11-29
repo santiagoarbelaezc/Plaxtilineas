@@ -11,6 +11,7 @@ use App\Http\Requests\Chat\ChatRequest;
 use App\Models\ChatHistorial;
 use App\Models\Producto;
 use App\Services\Catalogo\CatalogoApiService;
+use App\Services\ChatCatalogSearchService;
 use App\Services\ChatModerationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,7 @@ class ChatController extends Controller
     public function __construct(
         private readonly AiChatClientInterface $aiChatClient,
         private readonly ChatModerationService $moderation,
+        private readonly ChatCatalogSearchService $catalogSearch,
     ) {}
 
     /**
@@ -94,7 +96,17 @@ class ChatController extends Controller
             $productosResult = $this->buscarProductosSolicitados($mensajeUsuario);
             if ($productosResult !== null) {
                 $respuestaProductos = $productosResult['respuesta'];
-                $this->guardarMensaje($sessionId, RolChat::ASSISTANT, $respuestaProductos);
+                $tagsProductos = implode(' ', array_map(
+                    static fn (array $p): string => '[PRODUCTO:'.$p['id'].']',
+                    $productosResult['productos']
+                ));
+                $redirectTag = ! empty($productosResult['redirect'])
+                    ? ' [REDIRECT:'.$productosResult['redirect'].']'
+                    : '';
+                $mensajeParaGuardar = trim($respuestaProductos
+                    .($tagsProductos !== '' ? ' '.$tagsProductos : '')
+                    .$redirectTag);
+                $this->guardarMensaje($sessionId, RolChat::ASSISTANT, $mensajeParaGuardar);
 
                 return response()->json([
                     'respuesta' => $respuestaProductos,
@@ -123,9 +135,14 @@ class ChatController extends Controller
                 ]);
             }
 
-            // Capa 2: Groq API
+            // Capa 2: Groq API (contexto compacto y prefiltrado por relevancia)
             $historial = $this->obtenerHistorialParaIA($sessionId, 10);
-            $productosContexto = $this->obtenerProductosContexto(300);
+            $catalogoCompleto = app(CatalogoApiService::class)->getProductos();
+            $productosContexto = $this->catalogSearch->selectCompactContextForAi($mensajeUsuario, $catalogoCompleto, 25);
+            $allowedIds = array_values(array_filter(array_map(
+                static fn (array $p): int => (int) ($p['id'] ?? 0),
+                $productosContexto
+            )));
 
             try {
                 $respuestaIA = $this->aiChatClient->generarRespuesta($historial, $productosContexto, $this->getSystemPrompt());
@@ -133,8 +150,8 @@ class ChatController extends Controller
                 // Guardar la respuesta original con los tags intactos
                 $this->guardarMensaje($sessionId, RolChat::ASSISTANT, $respuestaIA);
 
-                // Parsear para el frontend
-                $parseado = $this->parsearProductos($respuestaIA);
+                // Parsear para el frontend validando que cada tarjeta pertenezca al contexto relevante
+                $parseado = $this->parsearProductos($respuestaIA, $allowedIds);
 
                 $redirect = null;
                 if (! empty($parseado['links'])) {
@@ -150,6 +167,26 @@ class ChatController extends Controller
                 ]);
             } catch (Throwable $e) {
                 Log::error('Error llamando al servicio de IA del Chat', ['exception' => $e->getMessage()]);
+
+                // Respaldo inteligente de catálogo si hay coincidencias directas antes de mostrar error genérico
+                $fallbackProductos = $this->catalogSearch->searchByFreeText($mensajeUsuario, $catalogoCompleto, 4);
+                if ($fallbackProductos !== []) {
+                    $respuestaRespaldo = 'Encontré estas referencias relacionadas en el catálogo de Plaxtilineas. Puedes abrir cualquiera para ver detalles o hablar con un asesor si necesitas asesoría técnica.';
+                    $tagsRespaldo = implode(' ', array_map(
+                        static fn (array $p): string => '[PRODUCTO:'.$p['id'].']',
+                        $fallbackProductos
+                    ));
+                    $this->guardarMensaje($sessionId, RolChat::ASSISTANT, trim($respuestaRespaldo.' '.$tagsRespaldo.' [REDIRECT:/productos]'));
+
+                    return response()->json([
+                        'respuesta' => $respuestaRespaldo,
+                        'session_id' => $sessionId,
+                        'productos' => $fallbackProductos,
+                        'redirect' => '/productos',
+                        'timestamp' => Carbon::now()->toIso8601String(),
+                    ]);
+                }
+
                 $this->guardarMensaje($sessionId, RolChat::ASSISTANT, $this->fallbackResponse);
 
                 return response()->json([
@@ -356,80 +393,20 @@ class ChatController extends Controller
     }
 
     /**
-     * @return list<array<string, mixed>>
-     */
-    private function obtenerProductosContexto(int $limite): array
-    {
-        $productos = app(CatalogoApiService::class)->getProductos();
-
-        return array_slice(array_map(static function (array $producto): array {
-            return [
-                'id' => (int) ($producto['id'] ?? 0),
-                'nombre' => (string) ($producto['name'] ?? ''),
-                'descripcion' => (string) ($producto['description'] ?? ''),
-                'categoria' => (string) ($producto['category_name'] ?? $producto['category'] ?? ''),
-                'subcategoria' => (string) ($producto['subcategory_name'] ?? ''),
-                'material' => (string) ($producto['material'] ?? ''),
-                'marca' => (string) ($producto['marca'] ?? ''),
-                'precio_desde' => self::precioMinimo($producto),
-            ];
-        }, $productos), 0, $limite);
-    }
-
-    /**
-     * @param  array<string, mixed>  $producto
-     */
-    private static function precioMinimo(array $producto): float
-    {
-        $precios = array_filter(array_map(
-            static fn (mixed $variante): float => (float) (($variante['price'] ?? 0)),
-            is_array($producto['variants'] ?? null) ? $producto['variants'] : []
-        ), static fn (float $precio): bool => $precio > 0);
-
-        return $precios ? min($precios) : 0.0;
-    }
-
-    /**
      * Resuelve consultas de materiales antes de llamar a la IA.
-     * Así las recomendaciones salen únicamente del catálogo de Plaxtilineas.
+     * Así las recomendaciones salen únicamente del catálogo de Plaxtilineas
+     * y las tarjetas corresponden estrictamente a la familia solicitada.
      *
-     * @return array{respuesta: string, productos: list<array<string, mixed>>, redirect: string}|null
+     * @return array{respuesta: string, productos: list<array{id: int, nombre: string, precio: float, imagen: string|null, url: string}>, redirect: string|null}|null
      */
     private function buscarProductosSolicitados(string $mensaje): ?array
     {
-        $texto = mb_strtolower(
-            iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $mensaje) ?: $mensaje,
-            'UTF-8'
-        );
-        $intenciones = config('chat.catalog_terms', []);
-
-        $intencion = null;
-        $mejorPuntaje = 0;
-        foreach ($intenciones as $nombre => $terminos) {
-            foreach ($terminos as $termino) {
-                $terminoNormalizado = mb_strtolower(
-                    iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $termino) ?: $termino,
-                    'UTF-8'
-                );
-                if (str_contains($texto, $terminoNormalizado)) {
-                    $puntaje = max(1, count(preg_split('/\s+/', trim($terminoNormalizado))) * 5);
-                    if ($nombre === 'pegante' && in_array($termino, [
-                        'zapato', 'zapatos', 'cuero', 'caucho', 'pegamento', 'pegante', 'pegar',
-                    ], true)) {
-                        $puntaje += 10;
-                    }
-                    if ($puntaje > $mejorPuntaje) {
-                        $intencion = $nombre;
-                        $mejorPuntaje = $puntaje;
-                    }
-                }
-            }
-        }
-
+        $intencion = $this->catalogSearch->detectIntent($mensaje);
         if ($intencion === null) {
             return null;
         }
 
+        $texto = $this->catalogSearch->normalize($mensaje);
         $catalogo = app(CatalogoApiService::class)->getProductos();
         if ($catalogo === []) {
             if ($intencion !== 'malla' || ! preg_match('/gallin|corral|ave|encerr/', $texto)) {
@@ -437,84 +414,47 @@ class ChatController extends Controller
             }
 
             return [
-                'respuesta' => 'Para encerrar gallinas te recomiendo revisar mallas metálicas o malla gallinero. Abro la búsqueda de mallas para que compares las referencias disponibles.',
+                'respuesta' => 'Para encerrar gallinas te recomiendo revisar mallas metálicas o malla gallinero.',
                 'productos' => [],
-                'redirect' => '/busqueda?q=malla',
+                'redirect' => null,
             ];
         }
-        $terminosCatalogo = $intenciones[$intencion];
-        $coincidencias = [];
-        foreach ($catalogo as $producto) {
-            $camposFuertes = implode(' ', [
-                (string) ($producto['name'] ?? ''),
-                (string) ($producto['category_name'] ?? $producto['category'] ?? ''),
-                (string) ($producto['subcategory_name'] ?? ''),
-                (string) ($producto['material'] ?? ''),
-            ]);
-            $textoProducto = mb_strtolower(
-                iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $camposFuertes) ?: '',
-                'UTF-8'
-            );
-            $puntaje = 0;
-            foreach ($terminosCatalogo as $termino) {
-                $terminoNormalizado = mb_strtolower(
-                    iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $termino) ?: $termino,
-                    'UTF-8'
-                );
-                if (str_contains($textoProducto, $terminoNormalizado)) {
-                    $puntaje += 1;
-                }
-            }
-            if ($puntaje > 0) {
-                $coincidencias[] = ['producto' => $producto, 'puntaje' => $puntaje];
-            }
-        }
-        usort($coincidencias, static fn (array $a, array $b): int => $b['puntaje'] <=> $a['puntaje']);
-        $coincidencias = array_map(static fn (array $item): array => $item['producto'], $coincidencias);
 
-        $productos = array_slice(array_map(function (array $producto): array {
-            $variantes = is_array($producto['variants'] ?? null) ? $producto['variants'] : [];
-            $precios = array_filter(array_map(
-                static fn (mixed $variante): float => (float) (($variante['price'] ?? 0)),
-                $variantes
-            ), static fn (float $precio): bool => $precio > 0);
-
-            return [
-                'id' => (int) ($producto['id'] ?? 0),
-                'nombre' => (string) ($producto['name'] ?? ''),
-                'precio' => $precios ? min($precios) : 0.0,
-                'imagen' => $producto['images'][0]['url'] ?? null,
-                'url' => '/producto/'.(int) ($producto['id'] ?? 0),
-            ];
-        }, $coincidencias), 0, 6);
+        $productos = $this->catalogSearch->searchByIntent($intencion, $catalogo, 4);
 
         $label = (string) config("chat.labels.{$intencion}", $intencion);
-        $searchKey = (string) config("chat.search_keys.{$intencion}", $intencion);
         $respuesta = $productos === []
             ? 'No encontré referencias de esa familia en el catálogo de Plaxtilineas. Puedes consultar con un asesor para revisar alternativas.'
-            : 'Para esa necesidad te recomiendo revisar primero estas referencias de '.$label.'. También puedes abrir la búsqueda completa para comparar más opciones.';
+            : 'Para esa necesidad te recomiendo revisar estas referencias de '.$label.'. Haz clic en cualquiera para ver detalles y disponibilidad.';
 
         return [
             'respuesta' => $respuesta,
             'productos' => $productos,
-            'redirect' => '/busqueda?q='.$searchKey,
+            'redirect' => null,
         ];
     }
 
     /**
+     * @param  list<int>  $allowedIds  Si no está vacío, filtra los IDs para asegurar correspondencia con el contexto enviado a la IA.
      * @return array{
      *     respuesta: string,
      *     productos: list<array{id: int, nombre: string, precio: float, imagen: string|null, url: string}>,
      *     links: list<array{label: string, url: string, external: bool}>
      * }
      */
-    private function parsearProductos(string $respuesta): array
+    private function parsearProductos(string $respuesta, array $allowedIds = []): array
     {
         $productos = [];
         preg_match_all('/\[PRODUCTO:(\d+)\]/', $respuesta, $matches);
 
         if (! empty($matches[1])) {
             $uniqueIds = array_unique(array_map('intval', $matches[1]));
+            if ($allowedIds !== []) {
+                $uniqueIds = array_values(array_filter(
+                    $uniqueIds,
+                    static fn (int $id): bool => in_array($id, $allowedIds, true)
+                ));
+            }
             $catalogo = app(CatalogoApiService::class);
 
             foreach ($uniqueIds as $pId) {
@@ -538,39 +478,24 @@ class ChatController extends Controller
                     continue;
                 }
 
-                $precioMin = 0.0;
-                if (! empty($p['variants']) && is_array($p['variants'])) {
-                    $precios = array_filter(
-                        array_map(fn ($v) => is_array($v) ? (float) ($v['price'] ?? 0) : 0.0, $p['variants']),
-                        fn ($pr) => $pr > 0
-                    );
-                    $precioMin = $precios ? min($precios) : 0.0;
-                }
-                $images = is_array($p['images'] ?? null) ? $p['images'] : [];
-                $firstImage = is_array($images[0] ?? null) ? $images[0] : [];
-                $imagen = ! empty($firstImage['url']) ? (string) $firstImage['url'] : null;
-                $productos[] = [
-                    'id' => (int) ($p['id'] ?? $pId),
-                    'nombre' => (string) ($p['name'] ?? ''),
-                    'precio' => $precioMin,
-                    'imagen' => $imagen,
-                    'url' => '/producto/'.($p['id'] ?? $pId),
-                ];
+                $productos[] = $this->catalogSearch->formatCard($p);
             }
         }
 
         $respuestaLimpia = preg_replace('/\[PRODUCTO:\d+\]/', '', $respuesta) ?? $respuesta;
 
-        // Parsear links (REDIRECT o EXTERNAL)
+        // Parsear links (REDIRECT o EXTERNAL), ignorando redirecciones automáticas a /busqueda
         $links = [];
         if (preg_match('/\[(?:REDIRECT|EXTERNAL):(.*?)\]/', $respuestaLimpia, $matchesLink)) {
             $redirect = trim($matchesLink[1]);
-            $isExternal = str_starts_with($redirect, 'http://') || str_starts_with($redirect, 'https://');
-            $links[] = [
-                'label' => $isExternal ? 'Ir al enlace' : 'Ver Sección',
-                'url' => $redirect,
-                'external' => $isExternal,
-            ];
+            if ($redirect !== '' && ! str_starts_with($redirect, '/busqueda')) {
+                $isExternal = str_starts_with($redirect, 'http://') || str_starts_with($redirect, 'https://');
+                $links[] = [
+                    'label' => $isExternal ? 'Ir al enlace' : 'Ver Sección',
+                    'url' => $redirect,
+                    'external' => $isExternal,
+                ];
+            }
         }
         $respuestaLimpia = preg_replace('/\[(?:REDIRECT|EXTERNAL):.*?\]/', '', $respuestaLimpia) ?? $respuestaLimpia;
 
@@ -594,13 +519,7 @@ REGLAS ESTRICTAS DE RESPUESTA:
 2. El catálogo incluido al final es la única fuente válida de productos. Nunca inventes productos, precios, características o IDs.
 3. Para recomendar productos del catálogo, selecciona como máximo 4 productos relevantes y usa ESTRICTAMENTE el formato literal [PRODUCTO:ID] para cada uno. No recomiendes productos de otra familia solo porque comparten una palabra genérica como 'plástico', 'tela' o 'espuma'.
 4. ¡NUNCA cambies la palabra 'PRODUCTO'! Ejemplo correcto: [PRODUCTO:141].
-5. SIEMPRE que recomiendes un producto o el usuario busque algo, DEBES agregar al final de tu mensaje una etiqueta literal de redirección usando la palabra clave de búsqueda EN SINGULAR (por ejemplo, 'colchon' en lugar de 'colchones', 'espuma' en lugar de 'espumas', 'piso' en lugar de 'pisos', 'malla' en lugar de 'mallas'). Ejemplos:
-   - Búsqueda general: [REDIRECT:/busqueda?q=palabra_clave]
-   - Para telas: [REDIRECT:/busqueda?q=tela]
-   - Para colchones: [REDIRECT:/busqueda?q=colchon]
-   - Para pisos: [REDIRECT:/busqueda?q=piso]
-   - Para espumas: [REDIRECT:/busqueda?q=espuma]
-   - Para mallas: [REDIRECT:/busqueda?q=malla]
+5. NO agregues etiquetas [REDIRECT:/busqueda?...] al recomendar productos. Muestra únicamente las tarjetas de los productos recomendados con [PRODUCTO:ID] para que el cliente los abra directamente desde el chat.
 6. Si el usuario pide hablar con un humano, agrega la etiqueta: [EXTERNAL:https://wa.me/573006680125]
 7. Si el usuario pide ir a secciones específicas, usa estas etiquetas exactas:
    - Colchones Districol: [EXTERNAL:https://colchonesdistricol.com/]

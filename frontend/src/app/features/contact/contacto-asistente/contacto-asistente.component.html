@@ -125,7 +125,7 @@
               <img [src]="prod.imagen || 'assets/images/placeholder.jpg'" [alt]="prod.nombre" class="prod-thumb">
               <div class="prod-details">
                 <span class="prod-name">{{ prod.nombre }}</span>
-                <span class="prod-price">{{ prod.precio | currency:'USD':'symbol':'1.0-0' }}</span>
+                <span class="prod-price">{{ formatPrecio(prod.precio) }}</span>
               </div>
               <button class="prod-view-btn">Ver</button>
             </div>

@@ -337,7 +337,7 @@ export class ContactoAsistente implements OnInit, AfterViewChecked, OnDestroy {
             type: 'normal'
           });
 
-          if (redirect) {
+          if (redirect && !redirect.startsWith('/busqueda')) {
             const isExternal = redirect.startsWith('http://') || redirect.startsWith('https://');
             const isMaps = redirect.includes('maps');
 
@@ -354,8 +354,9 @@ export class ContactoAsistente implements OnInit, AfterViewChecked, OnDestroy {
               external: isExternal
             });
 
-            // Si es un enlace de mapas, no cerramos automáticamente el chat para que el usuario pueda leer la dirección
-            if (!isMaps) {
+            // Si hay tarjetas de productos o es un enlace de mapas, no cerramos ni redirigimos
+            // automáticamente para que el usuario pueda leer la recomendación y revisar cada tarjeta.
+            if (!isMaps && productos.length === 0) {
               setTimeout(() => {
                 this.closeChat.emit();
                 if (isExternal) {
@@ -395,6 +396,12 @@ export class ContactoAsistente implements OnInit, AfterViewChecked, OnDestroy {
         });
       }
     });
+  }
+
+  formatPrecio(precio: number): string {
+    const val = Number(precio || 0);
+    if (val <= 0) return 'Consultar precio';
+    return `$ ${Math.round(val).toLocaleString('es-CO')}`;
   }
 
   navegarA(url: string, external?: boolean) {
