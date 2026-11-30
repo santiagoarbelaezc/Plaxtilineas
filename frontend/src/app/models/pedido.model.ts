@@ -1,6 +1,7 @@
 export type TipoEntrega = 'domicilio' | 'recogida_tienda';
 
 export interface ReglasEnvio {
+  compra_minima_general?: number;
   compra_minima_domicilio: number;
   costo_envio: number;
   tienda: {

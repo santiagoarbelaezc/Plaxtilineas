@@ -11,6 +11,7 @@ use App\Models\StockReserva;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\Sanctum;
 
 beforeEach(function () {
@@ -40,12 +41,12 @@ beforeEach(function () {
     ]);
 });
 
-test('A3: envio a domicilio con subtotal exacto de 19999 es rechazado con 422', function () {
+test('A3: envio a domicilio y recogida en tienda con subtotal exacto de 24999 son rechazados con 422', function () {
     Sanctum::actingAs($this->cliente);
 
     $producto = Producto::factory()->create([
-        'nombre' => 'Producto Borde 19999',
-        'precio' => 19999.00,
+        'nombre' => 'Producto Borde 24999',
+        'precio' => 24999.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
@@ -58,7 +59,15 @@ test('A3: envio a domicilio con subtotal exacto de 19999 es rechazado con 422', 
             ['producto_id' => $producto->id, 'cantidad' => 1],
         ],
     ])->assertStatus(422)
-        ->assertJsonValidationErrors(['tipo_entrega']);
+        ->assertJsonValidationErrors(['subtotal']);
+
+    $this->postJson('/api/pedidos/draft', [
+        'tipo_entrega' => 'recogida_tienda',
+        'items' => [
+            ['producto_id' => $producto->id, 'cantidad' => 1],
+        ],
+    ])->assertStatus(422)
+        ->assertJsonValidationErrors(['subtotal']);
 });
 
 test('A5: servidor ignora costo_envio y total manipulados por el cliente', function () {
@@ -124,13 +133,13 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
     Sanctum::actingAs($this->cliente);
 
     $producto = Producto::factory()->create([
-        'nombre' => 'Pegante Mini 12500',
-        'precio' => 12500.00,
+        'nombre' => 'Pegante Industrial 25000',
+        'precio' => 25000.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
 
-    // 1. Crear draft en recogida_tienda (< 50.000, envío 0)
+    // 1. Crear draft en recogida_tienda (>= 25.000, envío 0)
     $draftRes = $this->postJson('/api/pedidos/draft', [
         'tipo_entrega' => 'recogida_tienda',
         'metodo_pago' => 'wompi',
@@ -140,9 +149,9 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
     ])->assertStatus(201)
         ->assertJson([
             'tipo_entrega' => 'recogida_tienda',
-            'subtotal' => 12500,
+            'subtotal' => 25000,
             'costo_envio' => 0,
-            'total' => 12500,
+            'total' => 25000,
         ]);
 
     $pedidoId = (int) $draftRes->json('pedido_id');
@@ -153,10 +162,10 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
     ])->assertOk();
 
     $ref = (string) $datosPago->json('referencia');
-    $expectedSig = hash('sha256', $ref.'1250000'.'COP'.'audit_integrity_secret_xyz');
+    $expectedSig = hash('sha256', $ref.'2500000'.'COP'.'audit_integrity_secret_xyz');
 
     $datosPago->assertJson([
-        'monto_centavos' => 1250000,
+        'monto_centavos' => 2500000,
         'moneda' => 'COP',
         'firma_integridad' => $expectedSig,
         'firma' => $expectedSig,
@@ -165,7 +174,7 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
     // 3. Simular webhook APPROVED + doble verificación S2S
     $txId = 'tx-audit-recogida-1';
     $timestamp = 1764002000;
-    $checksum = hash('sha256', $txId.'APPROVED'.'1250000'.$timestamp.'audit_events_secret_xyz');
+    $checksum = hash('sha256', $txId.'APPROVED'.'2500000'.$timestamp.'audit_events_secret_xyz');
 
     Http::fake([
         "*/transactions/{$txId}" => Http::response([
@@ -174,7 +183,7 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
                 'status' => 'APPROVED',
                 'reference' => $ref,
                 'currency' => 'COP',
-                'amount_in_cents' => 1250000,
+                'amount_in_cents' => 2500000,
             ],
         ], 200),
     ]);
@@ -189,7 +198,7 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
                 'status' => 'APPROVED',
                 'reference' => $ref,
                 'currency' => 'COP',
-                'amount_in_cents' => 1250000,
+                'amount_in_cents' => 2500000,
             ],
         ],
         'signature' => [
@@ -462,4 +471,82 @@ test('P4-P5: webhook con firma invalida no sobrescribe evento processed y pago c
         'wompi_event_id' => "{$txId}:APPROVED",
         'result' => 'processed',
     ]);
+});
+
+test('P4: webhook APPROVED tardio sobre pedido CANCELADO vuelve a descontar stock para evitar sobreventa', function () {
+    Mail::fake();
+
+    $producto = Producto::factory()->create([
+        'nombre' => 'Lona Seguridad Stock',
+        'precio' => 30000.00,
+        'stock' => 10,
+        'controlar_stock' => true,
+    ]);
+
+    $pedido = Pedido::factory()->create([
+        'usuario_id' => $this->cliente->id,
+        'estado' => EstadoPedido::CANCELADO,
+        'metodo_pago' => 'wompi',
+        'tipo_entrega' => 'recogida_tienda',
+        'subtotal' => 30000.00,
+        'costo_envio' => 0.00,
+        'total' => 30000.00,
+        'wompi_referencia' => 'PLX-LATE-APPROVED-01',
+    ]);
+
+    $pedido->items()->create([
+        'producto_id' => $producto->id,
+        'nombre_producto' => $producto->nombre,
+        'cantidad' => 2,
+        'precio_unitario' => 30000.00,
+        'subtotal' => 60000.00,
+    ]);
+
+    $txId = 'tx-late-approved-01';
+    $timestamp = 1764006000;
+    $checksum = hash('sha256', $txId.'APPROVED'.'3000000'.$timestamp.'audit_events_secret_xyz');
+
+    Http::fake([
+        "*/transactions/{$txId}" => Http::response([
+            'data' => [
+                'id' => $txId,
+                'status' => 'APPROVED',
+                'reference' => 'PLX-LATE-APPROVED-01',
+                'currency' => 'COP',
+                'amount_in_cents' => 3000000,
+            ],
+        ], 200),
+    ]);
+
+    $this->postJson('/api/wompi/webhook', [
+        'event' => 'transaction.updated',
+        'environment' => 'test',
+        'timestamp' => $timestamp,
+        'data' => [
+            'transaction' => [
+                'id' => $txId,
+                'status' => 'APPROVED',
+                'reference' => 'PLX-LATE-APPROVED-01',
+                'currency' => 'COP',
+                'amount_in_cents' => 3000000,
+            ],
+        ],
+        'signature' => [
+            'properties' => ['transaction.id', 'transaction.status', 'transaction.amount_in_cents'],
+            'checksum' => $checksum,
+        ],
+    ], ['X-Event-Checksum' => $checksum])->assertOk();
+
+    expect($pedido->fresh()?->estado)->toBe(EstadoPedido::PAGADO)
+        ->and($producto->fresh()?->stock)->toBe(8);
+});
+
+test('R6: respuestas de la API incluyen cabeceras de seguridad y rate limiter pagos esta registrado', function () {
+    $this->getJson('/api/pedidos/reglas-envio')
+        ->assertOk()
+        ->assertHeader('X-Content-Type-Options', 'nosniff')
+        ->assertHeader('X-Frame-Options', 'DENY')
+        ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+    expect(RateLimiter::limiter('pagos'))->not->toBeNull();
 });

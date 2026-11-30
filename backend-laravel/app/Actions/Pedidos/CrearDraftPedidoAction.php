@@ -131,16 +131,19 @@ final class CrearDraftPedidoAction
             }
 
             $esRecogida = $tipoEntrega === TipoEntrega::RECOGIDA_TIENDA->value;
-            $minimoDomicilio = (float) config('business.envio_compra_minima_cop', 20000.0);
+            $compraMinima = (float) config('business.compra_minima_cop', config('business.envio_compra_minima_cop', 25000.0));
 
-            if (! $esRecogida && $subtotal < $minimoDomicilio) {
-                $faltante = max(0, (int) ceil($minimoDomicilio - $subtotal));
-                $minFmt = number_format($minimoDomicilio, 0, ',', '.');
+            if ($subtotal < $compraMinima) {
+                $faltante = max(0, (int) ceil($compraMinima - $subtotal));
+                $minFmt = number_format($compraMinima, 0, ',', '.');
                 $faltFmt = number_format($faltante, 0, ',', '.');
 
                 throw ValidationException::withMessages([
+                    'subtotal' => [
+                        "La compra mínima en nuestra tienda online es de \${$minFmt} COP (tanto para envío a domicilio como para recogida en tienda). Agrega \${$faltFmt} más a tu carrito para continuar.",
+                    ],
                     'tipo_entrega' => [
-                        "El envío a domicilio requiere una compra mínima de \${$minFmt} COP. Agrega \${$faltFmt} más o elige recoger en tienda (envío \$0).",
+                        "La compra mínima es de \${$minFmt} COP. Agrega \${$faltFmt} más para continuar.",
                     ],
                 ]);
             }
