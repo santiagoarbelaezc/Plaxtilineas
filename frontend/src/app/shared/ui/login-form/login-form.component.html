@@ -138,13 +138,23 @@
       </div>
 
       <!-- ── FORMULARIO LOGIN ── -->
-      <form *ngIf="mode === 'login'" [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="form-container form-anim-login">
+      <form *ngIf="mode === 'login'" [formGroup]="loginForm" (ngSubmit)="onSubmit()" autocomplete="on" method="post" class="form-container form-anim-login">
         
         <div class="form-group">
-          <label class="form-field-label">Correo Electrónico</label>
+          <label for="login-email-input" class="form-field-label">Correo Electrónico</label>
           <div class="input-with-icon">
             <span class="material-symbols-rounded input-icon">mail</span>
-            <input formControlName="correo" type="email" placeholder="nombre@correo.com" class="input-minimal has-icon" />
+            <input
+              id="login-email-input"
+              name="email"
+              formControlName="correo"
+              type="email"
+              inputmode="email"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="nombre@correo.com"
+              class="input-minimal has-icon" />
           </div>
           <small class="error-feedback" *ngIf="loginForm.get('correo')?.touched && loginForm.get('correo')?.invalid">
             Introduce un correo electrónico válido.
@@ -153,12 +163,19 @@
 
         <div class="form-group">
           <div class="label-row-between">
-            <label class="form-field-label">Contraseña</label>
+            <label for="login-password-input" class="form-field-label">Contraseña</label>
             <button type="button" (click)="setMode('forgot')" class="forgot-link">¿Olvidaste tu contraseña?</button>
           </div>
           <div class="input-with-icon">
             <span class="material-symbols-rounded input-icon">lock</span>
-            <input id="login-password-input" formControlName="password" [type]="showPassword ? 'text' : 'password'" placeholder="••••••••" class="input-minimal has-icon has-toggle" />
+            <input
+              id="login-password-input"
+              name="password"
+              formControlName="password"
+              [type]="showPassword ? 'text' : 'password'"
+              autocomplete="current-password"
+              placeholder="••••••••"
+              class="input-minimal has-icon has-toggle" />
             <button type="button" class="pwd-toggle-btn" (click)="togglePasswordVisibility()" [title]="showPassword ? 'Ocultar contraseña' : 'Ver contraseña'">
               <span class="material-symbols-rounded">{{ showPassword ? 'visibility_off' : 'visibility' }}</span>
             </button>
@@ -198,12 +215,22 @@
       </form>
 
       <!-- ── FORMULARIO OLVIDÓ CONTRASEÑA ── -->
-      <form *ngIf="mode === 'forgot'" [formGroup]="forgotForm" (ngSubmit)="onSubmitForgot()" class="form-container form-anim-fade">
+      <form *ngIf="mode === 'forgot'" [formGroup]="forgotForm" (ngSubmit)="onSubmitForgot()" autocomplete="on" class="form-container form-anim-fade">
         <div class="form-group">
-          <label class="form-field-label">Correo Registrado</label>
+          <label for="forgot-email-input" class="form-field-label">Correo Registrado</label>
           <div class="input-with-icon">
             <span class="material-symbols-rounded input-icon">mail</span>
-            <input formControlName="correo" type="email" placeholder="ejemplo@correo.com" class="input-minimal has-icon" />
+            <input
+              id="forgot-email-input"
+              name="email"
+              formControlName="correo"
+              type="email"
+              inputmode="email"
+              autocomplete="email"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="ejemplo@correo.com"
+              class="input-minimal has-icon" />
           </div>
           <small class="error-feedback" *ngIf="forgotForm.get('correo')?.touched && forgotForm.get('correo')?.invalid">
             <span *ngIf="forgotForm.get('correo')?.errors?.['required']">El correo es obligatorio.</span>
