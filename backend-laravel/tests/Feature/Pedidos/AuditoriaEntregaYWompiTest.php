@@ -40,12 +40,12 @@ beforeEach(function () {
     ]);
 });
 
-test('A3: envio a domicilio con subtotal exacto de 49999 es rechazado con 422', function () {
+test('A3: envio a domicilio con subtotal exacto de 19999 es rechazado con 422', function () {
     Sanctum::actingAs($this->cliente);
 
     $producto = Producto::factory()->create([
-        'nombre' => 'Producto Borde 49999',
-        'precio' => 49999.00,
+        'nombre' => 'Producto Borde 19999',
+        'precio' => 19999.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);

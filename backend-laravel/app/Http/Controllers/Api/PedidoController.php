@@ -164,7 +164,7 @@ class PedidoController extends Controller
     public function reglasEnvio(): JsonResponse
     {
         return ApiResponse::success([
-            'compra_minima_domicilio' => (float) config('business.envio_compra_minima_cop', 50000),
+            'compra_minima_domicilio' => (float) config('business.envio_compra_minima_cop', 20000),
             'costo_envio' => (float) config('business.costo_envio_cop', 10000),
             'tienda' => config('business.tienda', [
                 'nombre' => 'Plaxtilineas — Sede Principal',

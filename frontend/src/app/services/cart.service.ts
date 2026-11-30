@@ -611,7 +611,7 @@ export class CartService {
   }
 
   /** Tarifa plana de envío a domicilio (cuando subtotal >= mínimo) o $0 en recogida en tienda */
-  static readonly COMPRA_MINIMA_DOMICILIO = 50_000;
+  static readonly COMPRA_MINIMA_DOMICILIO = 20_000;
   static readonly COSTO_ENVIO_DOMICILIO = 10_000;
 
   getCostoEnvio(tipoEntrega?: 'domicilio' | 'recogida_tienda'): number {

@@ -21,6 +21,7 @@ import { UtilGridProducto } from '../../features/products/grid-producto/util-gri
 import { UtilGridProductoOther } from "../../features/products/grid-producto/util-grid-producto-other/util-grid-producto-other";
 import { NosotrosInicioComponent } from '../../features/home/nosotros-inicio/nosotros-inicio.component';
 import { HistoriaBannerComponent } from '../../features/home/historia-banner/historia-banner.component';
+import { EnvioBannerComponent } from '../../features/home/envio-banner/envio-banner.component';
 import { BannerAsistenteComponent } from '../../features/home/banner-asistente/banner-asistente.component';
 import { ComponentesService, ComponenteDinamico } from '../../services/componentes.service';
 import { MeshBannerComponent } from '../../features/home/mesh-banner/mesh-banner.component';
@@ -52,6 +53,7 @@ import { GramaSinteticaComponent } from '../../components/grama-sintetica/grama-
     UtilGridProductoOther,
     NosotrosInicioComponent,
     HistoriaBannerComponent,
+    EnvioBannerComponent,
     DynamicGaleriaComponent,
     DynamicProductCarouselComponent,
     ProductFeatureSplitComponent

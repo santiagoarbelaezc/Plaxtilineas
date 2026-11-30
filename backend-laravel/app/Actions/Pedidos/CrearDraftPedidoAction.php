@@ -131,7 +131,7 @@ final class CrearDraftPedidoAction
             }
 
             $esRecogida = $tipoEntrega === TipoEntrega::RECOGIDA_TIENDA->value;
-            $minimoDomicilio = (float) config('business.envio_compra_minima_cop', 50000.0);
+            $minimoDomicilio = (float) config('business.envio_compra_minima_cop', 20000.0);
 
             if (! $esRecogida && $subtotal < $minimoDomicilio) {
                 $faltante = max(0, (int) ceil($minimoDomicilio - $subtotal));

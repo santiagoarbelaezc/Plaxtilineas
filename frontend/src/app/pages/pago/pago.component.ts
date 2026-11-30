@@ -605,7 +605,7 @@ export class PagoComponent implements OnInit, OnDestroy {
 
   // Modalidad de entrega y reglas dinámicas desde el backend
   tipoEntrega = signal<'domicilio' | 'recogida_tienda'>('domicilio');
-  compraMinimaDomicilio = signal<number>(50000);
+  compraMinimaDomicilio = signal<number>(20000);
   costoEnvioConfig = signal<number>(10000);
   tiendaInfo = signal({
     nombre: 'Plaxtilineas — Sede Principal',

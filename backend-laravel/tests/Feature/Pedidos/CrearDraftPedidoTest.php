@@ -295,11 +295,11 @@ test('conserva pedidos pendientes que todavía tienen menos de 30 minutos', func
     ]);
 });
 
-test('endpoint reglas-envio devuelve compra minima de 50000, costo de envio y datos de tienda', function () {
+test('endpoint reglas-envio devuelve compra minima de 20000, costo de envio y datos de tienda', function () {
     $this->getJson('/api/pedidos/reglas-envio')
         ->assertOk()
         ->assertJson([
-            'compra_minima_domicilio' => 50000,
+            'compra_minima_domicilio' => 20000,
             'costo_envio' => 10000,
         ])
         ->assertJsonStructure([
@@ -309,13 +309,13 @@ test('endpoint reglas-envio devuelve compra minima de 50000, costo de envio y da
         ]);
 });
 
-test('envio a domicilio con subtotal menor a 50000 es rechazado con 422', function () {
+test('envio a domicilio con subtotal menor a 20000 es rechazado con 422', function () {
     Sanctum::actingAs($this->usuario);
     $captcha = generarCaptchaTest('ABCD12');
 
     $producto = Producto::factory()->create([
         'nombre' => 'Pegante Afix',
-        'precio' => 49000.00,
+        'precio' => 19000.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
@@ -333,13 +333,13 @@ test('envio a domicilio con subtotal menor a 50000 es rechazado con 422', functi
         ->assertJsonValidationErrors(['tipo_entrega']);
 });
 
-test('envio a domicilio con subtotal igual o superior a 50000 aplica envio de 10000', function () {
+test('envio a domicilio con subtotal igual o superior a 20000 aplica envio de 10000', function () {
     Sanctum::actingAs($this->usuario);
     $captcha = generarCaptchaTest('ABCD12');
 
     $producto = Producto::factory()->create([
         'nombre' => 'Soga Marinera',
-        'precio' => 50000.00,
+        'precio' => 20000.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
@@ -356,9 +356,9 @@ test('envio a domicilio con subtotal igual o superior a 50000 aplica envio de 10
     ])->assertStatus(201)
         ->assertJson([
             'tipo_entrega' => 'domicilio',
-            'subtotal' => 50000,
+            'subtotal' => 20000,
             'costo_envio' => 10000,
-            'total' => 60000,
+            'total' => 30000,
         ]);
 });
 
