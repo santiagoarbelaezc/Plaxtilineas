@@ -9,6 +9,7 @@ use App\Mail\PagoConfirmadoMailable;
 use App\Models\Carrito;
 use App\Models\Pedido;
 use App\Models\StockReserva;
+use App\Services\Catalogo\CatalogoApiService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -16,6 +17,10 @@ use Throwable;
 
 final class ConfirmarPedidoAction
 {
+    public function __construct(
+        private readonly ?CatalogoApiService $catalogo = null
+    ) {}
+
     /**
      * Confirma un pedido tras el pago aprobado en Wompi (Two-Phase Commit).
      * Deduce el stock real, elimina reservas temporales y envía correo de confirmación.
@@ -51,6 +56,19 @@ final class ConfirmarPedidoAction
                 ]);
 
                 return true;
+            }
+
+            // Si el pedido había pasado a CANCELADO antes de recibir un APPROVED tardío,
+            // su reserva ya fue liberada al catálogo; descontamos nuevamente el stock para evitar sobreventa.
+            if ($pedido->estado === EstadoPedido::CANCELADO) {
+                $catalogoSvc = $this->catalogo ?? app(CatalogoApiService::class);
+                foreach ($pedido->items as $item) {
+                    $prodId = (int) $item->producto_id;
+                    $cant = (int) $item->cantidad;
+                    if ($prodId > 0 && $cant > 0) {
+                        $catalogoSvc->ajustarStockProducto($prodId, -$cant);
+                    }
+                }
             }
 
             // Eliminar reservas temporales de stock y vaciar el carrito del usuario (el stock ya fue descontado)

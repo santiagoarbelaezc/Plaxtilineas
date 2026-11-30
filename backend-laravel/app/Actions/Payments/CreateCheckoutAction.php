@@ -60,6 +60,7 @@ final class CreateCheckoutAction
         // o no tiene referencia, rotamos la referencia para que Wompi permita reintentar sin bloqueo.
         $requiereNuevaReferencia = $reference === ''
             || $pedido->estado === EstadoPedido::PENDIENTE_PAGO;
+        $referenciaAnterior = '';
 
         if ($requiereNuevaReferencia) {
             $referenciaAnterior = $reference;
@@ -74,11 +75,15 @@ final class CreateCheckoutAction
         $redirectUrl = (string) config('wompi.redirect_url');
         $publicKey = trim((string) config('wompi.public_key', ''));
 
-        // ── 3. Marcar pedido como pendiente_pago ───────────────────────────────
-        $pedido->update([
+        // ── 3. Marcar pedido como pendiente_pago (conservando referencia previa en wompi_link_id para evitar pagos huérfanos)
+        $updatePayload = [
             'estado' => EstadoPedido::PENDIENTE_PAGO,
             'wompi_referencia' => $reference,
-        ]);
+        ];
+        if ($referenciaAnterior !== '' && $referenciaAnterior !== $reference) {
+            $updatePayload['wompi_link_id'] = $referenciaAnterior;
+        }
+        $pedido->update($updatePayload);
 
         // ── 4. Generar firma de integridad SHA-256 en el servidor ──────────────
         $signature = $this->signatureService->buildIntegritySignature($reference, $amountCents, $currency);

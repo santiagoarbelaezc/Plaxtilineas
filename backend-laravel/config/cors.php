@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
-$rawOrigins = env('CORS_ALLOWED_ORIGINS', 'https://plaxtilineas.com,https://www.plaxtilineas.com,http://localhost:4200,http://127.0.0.1:4200');
+$defaultOrigins = env('APP_ENV') === 'production'
+    ? 'https://plaxtilineas.com,https://www.plaxtilineas.com'
+    : 'https://plaxtilineas.com,https://www.plaxtilineas.com,http://localhost:4200,http://127.0.0.1:4200';
+$rawOrigins = env('CORS_ALLOWED_ORIGINS', $defaultOrigins);
 $allowedOrigins = is_string($rawOrigins)
     ? array_map('trim', explode(',', $rawOrigins))
     : ['https://plaxtilineas.com', 'https://www.plaxtilineas.com', 'http://localhost:4200', 'http://127.0.0.1:4200'];

@@ -302,6 +302,11 @@ final class SyncWompiOrderStatusAction
     ): void {
         try {
             if ($eventoKey !== '') {
+                $existing = WompiWebhookEvent::where('wompi_event_id', $eventoKey)->first();
+                if ($existing !== null && $existing->result === 'processed') {
+                    return;
+                }
+
                 WompiWebhookEvent::updateOrCreate(
                     ['wompi_event_id' => $eventoKey],
                     [

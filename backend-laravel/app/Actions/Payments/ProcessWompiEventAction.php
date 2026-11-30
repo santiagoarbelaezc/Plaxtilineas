@@ -100,10 +100,12 @@ final class ProcessWompiEventAction
             return ['status' => 'duplicate', 'message' => 'Evento ya procesado', 'http_code' => 200];
         }
 
-        // ── 6. Resolver el pedido por referencia (o wompi_link_id legacy) ──────
+        // ── 6. Resolver el pedido por referencia actual, referencia previa rotada o wompi_link_id
         $pedido = null;
         if ($reference !== '') {
-            $pedido = Pedido::where('wompi_referencia', $reference)->first();
+            $pedido = Pedido::where('wompi_referencia', $reference)
+                ->orWhere('wompi_link_id', $reference)
+                ->first();
         }
         if (! $pedido && $linkId !== '') {
             $pedido = Pedido::where('wompi_link_id', $linkId)->first();
@@ -156,8 +158,10 @@ final class ProcessWompiEventAction
         $confirmedRef = trim((string) ($confirmedTx['reference'] ?? ''));
         $confirmedLink = trim((string) ($confirmedTx['payment_link_id'] ?? ''));
 
-        $refCoincide = ($confirmedRef !== '' && $confirmedRef === (string) $pedido->wompi_referencia)
-            || ($confirmedLink !== '' && $confirmedLink === (string) $pedido->wompi_link_id);
+        $refCoincide = ($confirmedRef !== '' && (
+            $confirmedRef === (string) $pedido->wompi_referencia
+            || $confirmedRef === (string) $pedido->wompi_link_id
+        )) || ($confirmedLink !== '' && $confirmedLink === (string) $pedido->wompi_link_id);
 
         if ($confirmedStatus === '' || $confirmedCurrency !== 'COP' || $confirmedAmount !== $montoEsperado || ! $refCoincide) {
             Log::error('ProcessWompiEventAction — Discrepancia en doble verificación contra API Wompi', [
@@ -274,20 +278,31 @@ final class ProcessWompiEventAction
         string $result
     ): void {
         try {
-            if ($eventoKey !== '') {
-                WompiWebhookEvent::updateOrCreate(
-                    ['wompi_event_id' => $eventoKey],
-                    [
-                        'event_type' => $eventType !== '' ? $eventType : 'unknown',
-                        'transaction_status' => $txStatus !== '' ? $txStatus : null,
-                        'reference' => $reference !== '' ? $reference : null,
-                        'wompi_transaction_id' => $transId !== '' ? $transId : null,
-                        'payload' => $payload,
-                        'result' => $result,
-                        'processed_at' => now(),
-                    ]
-                );
+            if ($eventoKey === '') {
+                return;
             }
+
+            // Seguridad: un evento ya procesado exitosamente ('processed') es inmutable;
+            // ninguna petición posterior (especialmente sin firma válida) puede sobrescribirlo.
+            $existing = WompiWebhookEvent::where('wompi_event_id', $eventoKey)->first();
+            if ($existing !== null) {
+                if ($existing->result === 'processed' || $result === 'rejected_invalid_signature') {
+                    return;
+                }
+            }
+
+            WompiWebhookEvent::updateOrCreate(
+                ['wompi_event_id' => $eventoKey],
+                [
+                    'event_type' => $eventType !== '' ? $eventType : 'unknown',
+                    'transaction_status' => $txStatus !== '' ? $txStatus : null,
+                    'reference' => $reference !== '' ? $reference : null,
+                    'wompi_transaction_id' => $transId !== '' ? $transId : null,
+                    'payload' => $payload,
+                    'result' => $result,
+                    'processed_at' => now(),
+                ]
+            );
         } catch (Throwable $e) {
             Log::error('ProcessWompiEventAction::audit — Error guardando auditoría', ['error' => $e->getMessage()]);
         }

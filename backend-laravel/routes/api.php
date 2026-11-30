@@ -42,7 +42,7 @@ Route::get('/test', function (Request $request) {
     ]);
 });
 
-// Endpoint de prueba POST
+// Endpoint de prueba POST (solo administradores autenticados)
 Route::post('/test', function (Request $request) {
     return response()->json([
         'status' => 'success',
@@ -54,7 +54,7 @@ Route::post('/test', function (Request $request) {
         ],
         'server_time' => now()->toIso8601String(),
     ]);
-});
+})->middleware(['auth:sanctum', 'admin']);
 
 // Endpoint de salud del servidor
 Route::get('/health', function () {
@@ -68,12 +68,13 @@ Route::get('/health', function () {
     ]);
 });
 
-// Endpoint para probar conexión a base de datos y diagnosticar configuración
+// Endpoint para probar conexión a base de datos (solo administradores autenticados)
 Route::get('/db-check', function () {
     $envPath = base_path('.env');
     $envExists = file_exists($envPath);
     $configCached = app()->configurationIsCached();
     $dbConfig = config('database.connections.mysql', []);
+    $isProd = app()->isProduction();
 
     try {
         DB::connection()->getPdo();
@@ -84,33 +85,29 @@ Route::get('/db-check', function () {
             'status' => 'success',
             'message' => 'Conexión a la base de datos establecida exitosamente.',
             'driver' => $driver,
-            'database' => $dbName,
+            'database' => $isProd ? '***' : $dbName,
             'diagnostics' => [
                 'env_file_exists' => $envExists,
                 'config_cached' => $configCached,
-                'resolved_host' => $dbConfig['host'] ?? null,
-                'resolved_user' => $dbConfig['username'] ?? null,
-                'resolved_database' => $dbConfig['database'] ?? null,
+                'resolved_host' => $isProd ? '***' : ($dbConfig['host'] ?? null),
+                'resolved_user' => $isProd ? '***' : ($dbConfig['username'] ?? null),
+                'resolved_database' => $isProd ? '***' : ($dbConfig['database'] ?? null),
             ],
         ]);
     } catch (Throwable $e) {
         return response()->json([
             'status' => 'warning',
             'message' => 'No hay conexión a la base de datos aún.',
-            'error' => $e->getMessage(),
+            'error' => $isProd ? 'Error de conexión a base de datos.' : $e->getMessage(),
             'diagnostics' => [
                 'env_file_exists' => $envExists,
-                'env_path' => $envPath,
                 'config_cached' => $configCached,
-                'resolved_host' => $dbConfig['host'] ?? null,
-                'resolved_user' => $dbConfig['username'] ?? null,
-                'resolved_database' => $dbConfig['database'] ?? null,
             ],
         ], 200);
     }
-});
+})->middleware(['auth:sanctum', 'admin']);
 
-// Endpoint para limpiar caché de Laravel bajo demanda
+// Endpoint para limpiar caché de Laravel bajo demanda (solo administradores autenticados)
 Route::get('/clear-cache', function () {
     $results = [];
     try {
@@ -138,7 +135,7 @@ Route::get('/clear-cache', function () {
             'message' => 'Error al limpiar la caché: '.$e->getMessage(),
         ], 500);
     }
-});
+})->middleware(['auth:sanctum', 'admin']);
 
 // Ruta de usuario autenticado
 Route::get('/user', function (Request $request) {
@@ -199,7 +196,7 @@ Route::middleware('auth:sanctum')->prefix('carrito')->group(function () {
 Route::get('/pedidos/reglas-envio', [PedidoController::class, 'reglasEnvio']);
 
 Route::middleware('auth:sanctum')->prefix('pedidos')->group(function () {
-    Route::post('/draft', [PedidoController::class, 'crearDraft']);
+    Route::post('/draft', [PedidoController::class, 'crearDraft'])->middleware('throttle:pagos');
     Route::get('/mis-pedidos', [PedidoController::class, 'obtenerMisPedidos']);
     Route::get('/estado', [PedidoController::class, 'verificarEstado']);
     Route::post('/{id}/cancelar', [PedidoController::class, 'cancelar']);
@@ -213,7 +210,7 @@ Route::middleware('auth:sanctum')->prefix('pedidos')->group(function () {
 
 });
 
-Route::middleware('auth:sanctum')->post('/productos/verificar-stock', [PedidoController::class, 'verificarStock']);
+Route::middleware(['auth:sanctum', 'throttle:pagos'])->post('/productos/verificar-stock', [PedidoController::class, 'verificarStock']);
 
 // Rutas admin estándar
 Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function () {
@@ -239,11 +236,11 @@ Route::prefix('notificaciones')->group(function () {
 });
 
 Route::prefix('wompi')->group(function () {
-    // Generación de datos firmados para checkout (requiere autenticación)
-    Route::post('/datos-pago', [WompiController::class, 'datosPago'])->middleware('auth:sanctum');
+    // Generación de datos firmados para checkout (requiere autenticación + límite de peticiones)
+    Route::post('/datos-pago', [WompiController::class, 'datosPago'])->middleware(['auth:sanctum', 'throttle:pagos']);
 
-    // Conciliación S2S bajo demanda contra la API oficial de Wompi (requiere autenticación)
-    Route::post('/verificar-transaccion', [WompiController::class, 'verificarTransaccion'])->middleware('auth:sanctum');
+    // Conciliación S2S bajo demanda contra la API oficial de Wompi (requiere autenticación + límite de peticiones)
+    Route::post('/verificar-transaccion', [WompiController::class, 'verificarTransaccion'])->middleware(['auth:sanctum', 'throttle:pagos']);
 
     // Webhook público para eventos de Wompi (protegido por checksum)
     Route::post('/webhook', [WompiController::class, 'webhook'])->middleware('throttle:wompi-webhook');

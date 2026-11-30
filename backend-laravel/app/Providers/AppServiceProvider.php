@@ -106,5 +106,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('wompi-webhook', function (Request $request) {
             return Limit::perMinute(60)->by($request->ip() ?: '127.0.0.1');
         });
+
+        RateLimiter::for('pagos', function (Request $request) {
+            $key = (string) ($request->user()?->id ?: $request->ip() ?: '127.0.0.1');
+
+            return Limit::perMinute(25)->by($key);
+        });
     }
 }

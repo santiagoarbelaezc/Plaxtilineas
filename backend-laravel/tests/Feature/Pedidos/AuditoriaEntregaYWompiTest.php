@@ -327,3 +327,139 @@ test('C: admin eliminar pedido valida rol, palabra clave, estado no pagado y lib
     $this->assertDatabaseMissing('pedidos', ['id' => $pedidoPendiente->id]);
     $this->assertDatabaseMissing('stock_reservas', ['id' => $reserva->id]);
 });
+
+test('P1: pedido offline no pagado envia correo de solicitud pendiente y NO comprobante de pago confirmado', function () {
+    Mail::fake();
+    Sanctum::actingAs($this->cliente);
+
+    $producto = Producto::factory()->create([
+        'nombre' => 'Rollo Vinilo',
+        'precio' => 25000.00,
+        'stock' => 10,
+        'controlar_stock' => true,
+    ]);
+
+    $this->postJson('/api/pedidos/draft', [
+        'tipo_entrega' => 'recogida_tienda',
+        'metodo_pago' => 'transferencia',
+        'items' => [
+            ['producto_id' => $producto->id, 'cantidad' => 1],
+        ],
+    ])->assertStatus(201);
+
+    Mail::assertSent(PagoConfirmadoMailable::class, function (PagoConfirmadoMailable $mail) {
+        $html = $mail->content()->htmlString ?? '';
+
+        return $mail->pagoConfirmado === false
+            && str_contains($html, 'Pendiente de pago')
+            && str_contains($html, 'no es un comprobante de pago');
+    });
+});
+
+test('P2: en entorno production se ignora wompi_desarrollo enviado por el cliente', function () {
+    Sanctum::actingAs($this->cliente);
+
+    $producto = Producto::factory()->create([
+        'nombre' => 'Malla Prueba Prod',
+        'precio' => 30000.00,
+        'stock' => 10,
+        'controlar_stock' => true,
+    ]);
+
+    config(['app.env' => 'production']);
+
+    try {
+        $res = $this->postJson('/api/pedidos/draft', [
+            'tipo_entrega' => 'recogida_tienda',
+            'metodo_pago' => 'wompi',
+            'wompi_desarrollo' => true,
+            'items' => [
+                ['producto_id' => $producto->id, 'cantidad' => 1],
+            ],
+        ])->assertStatus(201);
+
+        expect($res->json('estado'))->toBe('draft');
+    } finally {
+        config(['app.env' => 'testing']);
+    }
+});
+
+test('R1-R3: rutas de diagnostico db-check, clear-cache y POST test exigen autenticacion de administrador', function () {
+    $this->getJson('/api/db-check')->assertStatus(401);
+    $this->getJson('/api/clear-cache')->assertStatus(401);
+    $this->postJson('/api/test', ['x' => 1])->assertStatus(401);
+
+    Sanctum::actingAs($this->cliente);
+    $this->getJson('/api/db-check')->assertStatus(403);
+    $this->getJson('/api/clear-cache')->assertStatus(403);
+    $this->postJson('/api/test', ['x' => 1])->assertStatus(403);
+});
+
+test('P4-P5: webhook con firma invalida no sobrescribe evento processed y pago con referencia rotada previa se acredita', function () {
+    Mail::fake();
+    Sanctum::actingAs($this->cliente);
+
+    $pedido = Pedido::factory()->create([
+        'usuario_id' => $this->cliente->id,
+        'estado' => EstadoPedido::DRAFT,
+        'metodo_pago' => 'wompi',
+        'total' => 25000.00,
+        'wompi_referencia' => 'PLX-REF-ORIGINAL',
+    ]);
+
+    // 1. Primera apertura de checkout -> pasa a pendiente_pago con PLX-REF-ORIGINAL
+    $this->postJson('/api/wompi/datos-pago', ['pedido_id' => $pedido->id])->assertOk();
+
+    // 2. Segunda apertura (reintento) -> rota wompi_referencia pero conserva PLX-REF-ORIGINAL en wompi_link_id
+    $retryRes = $this->postJson('/api/wompi/datos-pago', ['pedido_id' => $pedido->id])->assertOk();
+    expect($retryRes->json('referencia'))->not->toBe('PLX-REF-ORIGINAL')
+        ->and($pedido->fresh()?->wompi_link_id)->toBe('PLX-REF-ORIGINAL');
+
+    // 3. El cliente termina pagando con la referencia original PLX-REF-ORIGINAL
+    $txId = 'tx-rotated-ref-01';
+    $timestamp = 1764005000;
+    $checksum = hash('sha256', $txId.'APPROVED'.'2500000'.$timestamp.'audit_events_secret_xyz');
+
+    Http::fake([
+        "*/transactions/{$txId}" => Http::response([
+            'data' => [
+                'id' => $txId,
+                'status' => 'APPROVED',
+                'reference' => 'PLX-REF-ORIGINAL',
+                'currency' => 'COP',
+                'amount_in_cents' => 2500000,
+            ],
+        ], 200),
+    ]);
+
+    $payload = [
+        'event' => 'transaction.updated',
+        'environment' => 'test',
+        'timestamp' => $timestamp,
+        'data' => [
+            'transaction' => [
+                'id' => $txId,
+                'status' => 'APPROVED',
+                'reference' => 'PLX-REF-ORIGINAL',
+                'currency' => 'COP',
+                'amount_in_cents' => 2500000,
+            ],
+        ],
+        'signature' => [
+            'properties' => ['transaction.id', 'transaction.status', 'transaction.amount_in_cents'],
+            'checksum' => $checksum,
+        ],
+    ];
+
+    $this->postJson('/api/wompi/webhook', $payload, ['X-Event-Checksum' => $checksum])->assertOk();
+    expect($pedido->fresh()?->estado)->toBe(EstadoPedido::PAGADO);
+
+    // 4. Un atacante intenta sobrescribir el evento processed enviando el mismo txId con firma inválida
+    $this->postJson('/api/wompi/webhook', $payload, ['X-Event-Checksum' => 'firma_falsa_atacante'])
+        ->assertStatus(401);
+
+    $this->assertDatabaseHas('wompi_webhook_events', [
+        'wompi_event_id' => "{$txId}:APPROVED",
+        'result' => 'processed',
+    ]);
+});

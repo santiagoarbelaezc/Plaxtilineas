@@ -30,7 +30,7 @@ class CrearDraftPedidoRequest extends FormRequest
             'ciudad' => ['nullable', 'string', 'max:100'],
             'departamento' => ['nullable', 'string', 'max:100'],
             'telefono_contacto' => ['nullable', 'string', 'max:50'],
-            'metodo_pago' => ['nullable', 'string', 'max:50'],
+            'metodo_pago' => ['nullable', 'string', 'in:wompi,transferencia,asesor,contraentrega'],
             'notas' => ['nullable', 'string'],
             'wompi_desarrollo' => ['nullable', 'boolean'],
             'captchaId' => ['nullable', 'string'],

@@ -173,7 +173,11 @@ final class CrearDraftPedidoAction
             } while (Pedido::where('codigo_pedido', $codigoPedido)->exists());
 
             $metodoPago = (string) ($input['metodo_pago'] ?? 'wompi');
-            $esWompiDesarrollo = ! empty($input['wompi_desarrollo']) && $input['wompi_desarrollo'] === true;
+            // Seguridad: en producción jamás se permite activar wompi_desarrollo desde el cliente
+            $esProduccion = app()->isProduction() || config('app.env') === 'production';
+            $esWompiDesarrollo = ! $esProduccion
+                && ! empty($input['wompi_desarrollo'])
+                && $input['wompi_desarrollo'] === true;
             $estadoInicial = ($metodoPago === 'wompi' && ! $esWompiDesarrollo) ? EstadoPedido::DRAFT : EstadoPedido::PENDIENTE_PAGO;
 
             /** @var Pedido $pedido */
@@ -263,7 +267,7 @@ final class CrearDraftPedidoAction
 
             if ($estadoInicial !== EstadoPedido::DRAFT) {
 
-                // Enviar correo de confirmación de pedido offline
+                // Enviar correo de solicitud de pedido (pendiente de pago, NO comprobante de pago confirmado)
                 try {
                     Mail::to($user->correo)->send(
                         new PagoConfirmadoMailable(
@@ -276,7 +280,8 @@ final class CrearDraftPedidoAction
                             $total,
                             $user->tipo_documento,
                             $user->numero_documento,
-                            $tipoEntrega
+                            $tipoEntrega,
+                            false
                         )
                     );
                 } catch (Throwable $e) {
