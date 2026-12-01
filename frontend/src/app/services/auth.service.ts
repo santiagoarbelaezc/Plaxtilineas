@@ -179,21 +179,30 @@ export class AuthService {
   }
 
   verificarEmail(token: string, correo?: string): Observable<any> {
-    const params: Record<string, string> = { token };
-    const correoPendiente = correo?.trim() || localStorage.getItem('plaxtilineas_pending_verification_email') || '';
-    if (correoPendiente) {
-      params['correo'] = correoPendiente;
-    }
+    const cleanToken = String(token || '').replace(/\D+/g, '').trim();
+    const correoPendiente = (correo?.trim() || localStorage.getItem('plaxtilineas_pending_verification_email') || '').toLowerCase();
 
-    return this.http.get<{ token: string, usuario: any, expira_en?: string, expira_en_segundos?: number }>(`${environment.apiUrl}/auth/verificar-email`, {
-      params
-    }).pipe(
+    return this.http.post<{ token: string, usuario: any, expira_en?: string, expira_en_segundos?: number }>(
+      `${environment.apiUrl}/auth/verificar-email`,
+      {
+        token: cleanToken,
+        correo: correoPendiente
+      }
+    ).pipe(
       tap(res => {
         if (res.token) {
           this.persistSession(res.token, res.usuario, res.expira_en, res.expira_en_segundos);
         }
         localStorage.removeItem('plaxtilineas_pending_verification_email');
       })
+    );
+  }
+
+  reenviarCodigoVerificacion(correo: string): Observable<{ mensaje: string; cooldown_segundos: number }> {
+    const cleanCorreo = (correo?.trim() || localStorage.getItem('plaxtilineas_pending_verification_email') || '').toLowerCase();
+    return this.http.post<{ mensaje: string; cooldown_segundos: number }>(
+      `${environment.apiUrl}/auth/reenviar-verificacion`,
+      { correo: cleanCorreo }
     );
   }
 

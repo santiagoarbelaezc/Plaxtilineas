@@ -40,6 +40,8 @@ class AuthController extends Controller
 
     private const VENTANA_DIAS_CAMBIO_PASSWORD = 15;
 
+    private const COOLDOWN_REENVIO_VERIFICACION_SEGUNDOS = 120;
+
     public function __construct(
         protected CaptchaService $captchaService,
         protected GoogleAuthClientInterface $googleAuthService,
@@ -121,9 +123,9 @@ class AuthController extends Controller
             return ApiResponse::error('El código captcha ha expirado o es incorrecto. Intenta nuevamente.', 400);
         }
 
-        $correo = (string) $request->input('correo');
+        $correo = mb_strtolower(trim((string) $request->input('correo')));
 
-        if (Usuario::query()->where('correo', $correo)->exists()) {
+        if (Usuario::query()->whereRaw('LOWER(correo) = ?', [$correo])->exists()) {
             return ApiResponse::error('El correo electrónico ya está registrado', 409);
         }
 
@@ -155,15 +157,26 @@ class AuthController extends Controller
             'token_expira_en' => $tokenExpiraEn,
         ]);
 
+        $correoEnviado = true;
         try {
             Mail::to($correo)->send(new VerificacionEmailMailable($usuario->nombre, $tokenVerificacion));
+            Cache::put(
+                $this->verificationCooldownKey($correo),
+                time() + self::COOLDOWN_REENVIO_VERIFICACION_SEGUNDOS,
+                now()->addSeconds(self::COOLDOWN_REENVIO_VERIFICACION_SEGUNDOS)
+            );
         } catch (Throwable $e) {
+            $correoEnviado = false;
             Log::error('Error enviando correo de verificación', ['correo' => $correo, 'exception' => $e->getMessage()]);
         }
 
         return ApiResponse::success([
-            'mensaje' => 'Registro exitoso. Se ha enviado un código de confirmación a tu correo.',
+            'mensaje' => $correoEnviado
+                ? 'Registro exitoso. Se ha enviado un código de confirmación a tu correo.'
+                : 'Registro exitoso, pero hubo un retraso enviando el correo. Usa el botón "Reenviar código" para recibirlo.',
             'token' => null,
+            'correo_enviado' => $correoEnviado,
+            'cooldown_segundos' => $correoEnviado ? self::COOLDOWN_REENVIO_VERIFICACION_SEGUNDOS : 0,
             'usuario' => [
                 'id' => $usuario->id,
                 'correo' => $usuario->correo,
@@ -604,35 +617,41 @@ class AuthController extends Controller
     }
 
     /**
-     * GET /api/auth/verificar-email
+     * GET|POST /api/auth/verificar-email
      */
     public function verificarEmail(Request $request): JsonResponse
     {
-        $token = (string) $request->query('token', '');
-        $correo = (string) $request->query('correo', '');
+        $rawToken = (string) ($request->input('token') ?? $request->query('token') ?? '');
+        $token = (string) preg_replace('/\D+/', '', trim($rawToken));
+        $correo = mb_strtolower(trim((string) ($request->input('correo') ?? $request->query('correo') ?? '')));
 
         if ($token === '' || $correo === '') {
-            return ApiResponse::error('Token y correo son obligatorios.', 400);
+            return ApiResponse::error('Token y correo son obligatorios.', 400)
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
         }
 
         /** @var Usuario|null $usuario */
-        $usuario = Usuario::query()->where('correo', $correo)->first();
+        $usuario = Usuario::query()->whereRaw('LOWER(correo) = ?', [$correo])->first();
 
         if (! $usuario) {
-            return ApiResponse::error('Usuario no encontrado.', 404);
+            return ApiResponse::error('Usuario no encontrado.', 404)
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
         }
 
         if ($usuario->email_verificado) {
-            return ApiResponse::error('El correo electrónico ya fue verificado previamente. Por favor inicia sesión con tu contraseña.', 400);
+            return ApiResponse::error('El correo electrónico ya fue verificado previamente. Por favor inicia sesión con tu contraseña.', 400)
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
         }
 
-        $expectedToken = (string) ($usuario->token_verificacion ?? '');
+        $expectedToken = trim((string) ($usuario->token_verificacion ?? ''));
         if ($expectedToken === '' || ! hash_equals($expectedToken, $token)) {
-            return ApiResponse::error('Código de verificación inválido.', 400);
+            return ApiResponse::error('Código de verificación inválido.', 400)
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
         }
 
         if ($usuario->token_expira_en && $usuario->token_expira_en->isPast()) {
-            return ApiResponse::error('El código de verificación ha expirado. Solicita un nuevo código.', 400);
+            return ApiResponse::error('El código de verificación ha expirado. Solicita un nuevo código.', 400)
+                ->header('Cache-Control', 'no-store, no-cache, must-revalidate');
         }
 
         $usuario->update([
@@ -640,6 +659,8 @@ class AuthController extends Controller
             'token_verificacion' => null,
             'token_expira_en' => null,
         ]);
+
+        Cache::forget($this->verificationCooldownKey($correo));
 
         $sessionToken = $this->createSessionToken($usuario);
 
@@ -649,7 +670,83 @@ class AuthController extends Controller
             'expira_en' => $sessionToken['expira_en'],
             'expira_en_segundos' => $sessionToken['expira_en_segundos'],
             'usuario' => $this->usuarioResponse($usuario),
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate');
+    }
+
+    /**
+     * POST /api/auth/reenviar-verificacion
+     * Reenvía un nuevo código de verificación de 6 dígitos con un cooldown de 2 minutos (120 segundos).
+     */
+    public function reenviarVerificacion(Request $request): JsonResponse
+    {
+        $request->validate([
+            'correo' => ['required', 'string', 'email', 'max:150'],
         ]);
+
+        $correo = mb_strtolower(trim((string) $request->input('correo')));
+
+        /** @var Usuario|null $usuario */
+        $usuario = Usuario::query()->whereRaw('LOWER(correo) = ?', [$correo])->first();
+
+        if (! $usuario) {
+            return ApiResponse::error('No existe una cuenta pendiente de verificación con este correo electrónico.', 404);
+        }
+
+        if ($usuario->email_verificado) {
+            return ApiResponse::error('Este correo electrónico ya fue verificado. Puedes iniciar sesión normalmente.', 400);
+        }
+
+        $cooldownKey = $this->verificationCooldownKey($correo);
+        $cooldownUntil = Cache::get($cooldownKey);
+        if (is_numeric($cooldownUntil) && (int) $cooldownUntil > time()) {
+            $restante = max(1, (int) $cooldownUntil - time());
+            $mins = intdiv($restante, 60);
+            $secs = $restante % 60;
+            $tiempoFmt = $mins > 0
+                ? sprintf('%d:%02d min', $mins, $secs)
+                : "{$secs} segundos";
+
+            return response()->json([
+                'error' => "Por favor espera {$tiempoFmt} antes de solicitar un nuevo código.",
+                'cooldown_segundos' => $restante,
+            ], 429, ['Cache-Control' => 'no-store, no-cache, must-revalidate'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+
+        $nuevoCodigo = (string) random_int(100000, 999999);
+        $usuario->update([
+            'token_verificacion' => $nuevoCodigo,
+            'token_expira_en' => now()->addHours(24),
+        ]);
+
+        try {
+            Mail::to($usuario->correo)->send(new VerificacionEmailMailable($usuario->nombre, $nuevoCodigo));
+        } catch (Throwable $e) {
+            Log::error('Error reenviando correo de verificación', [
+                'correo' => $usuario->correo,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return ApiResponse::error(
+                'No pudimos enviar el correo en este momento. Intenta nuevamente en unos segundos.',
+                503
+            );
+        }
+
+        Cache::put(
+            $cooldownKey,
+            time() + self::COOLDOWN_REENVIO_VERIFICACION_SEGUNDOS,
+            now()->addSeconds(self::COOLDOWN_REENVIO_VERIFICACION_SEGUNDOS)
+        );
+
+        return ApiResponse::success([
+            'mensaje' => 'Hemos enviado un nuevo código de verificación a tu correo electrónico.',
+            'cooldown_segundos' => self::COOLDOWN_REENVIO_VERIFICACION_SEGUNDOS,
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate');
+    }
+
+    private function verificationCooldownKey(string $correo): string
+    {
+        return 'verify_email_cooldown:'.sha1(mb_strtolower(trim($correo)));
     }
 
     /**
@@ -873,6 +970,9 @@ class AuthController extends Controller
                 );
             }
         }
+
+        // Limpiar cooldown de verificación si el usuario se vuelve a registrar con el mismo correo
+        Cache::forget($this->verificationCooldownKey((string) $usuario->correo));
 
         // Revocar todos los tokens de Sanctum
         $usuario->tokens()->delete();

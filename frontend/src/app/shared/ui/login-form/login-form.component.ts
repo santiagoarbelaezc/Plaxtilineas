@@ -341,6 +341,12 @@ export class LoginFormComponent implements OnInit, OnDestroy {
 
   requireVerification = false;
   verificationEmail = '';
+  verificationCode = '';
+  resendCooldown = 0;
+  isResendingCode = false;
+  resendFeedbackMsg = '';
+  resendFeedbackType: 'success' | 'error' | '' = '';
+  private resendCooldownTimer: ReturnType<typeof setInterval> | null = null;
 
   captchaId: string = '';
   captchaSvg: SafeHtml = '';
@@ -407,6 +413,7 @@ export class LoginFormComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     document.body.style.overflow = '';
     this.stopAutoSlide();
+    this.stopResendCooldown();
   }
 
   cargarProductosReales(): void {
@@ -712,11 +719,24 @@ export class LoginFormComponent implements OnInit, OnDestroy {
         this.isSubmitting = false;
         
         if (res.pendiente_verificacion) {
-          this.verificationEmail = String(res.usuario?.correo || rest.correo || '').trim();
+          this.verificationEmail = String(res.usuario?.correo || rest.correo || '').trim().toLowerCase();
+          this.verificationCode = '';
+          this.resendFeedbackMsg = '';
+          this.resendFeedbackType = '';
           if (this.verificationEmail) {
             localStorage.setItem('plaxtilineas_pending_verification_email', this.verificationEmail);
           }
           this.requireVerification = true;
+          const initialCooldown = typeof res.cooldown_segundos === 'number'
+            ? res.cooldown_segundos
+            : (res.correo_enviado === false ? 0 : 120);
+          if (initialCooldown > 0) {
+            this.startResendCooldown(initialCooldown);
+          } else {
+            this.stopResendCooldown();
+            this.resendFeedbackType = 'error';
+            this.resendFeedbackMsg = 'No pudimos confirmar el envío inicial. Haz clic en "Reenviar código" para recibirlo ahora.';
+          }
         } else {
           this.successMsg = '¡Registro exitoso! Bienvenido a Plaxtilineas.';
           this.showSuccessModal = true;
@@ -764,19 +784,107 @@ export class LoginFormComponent implements OnInit, OnDestroy {
     return /\d/.test(val);
   }
 
+  getPasswordStrengthPercent(): number {
+    let score = 0;
+    if (this.hasMinLength()) score += 25;
+    if (this.hasUppercase()) score += 25;
+    if (this.hasLowercase()) score += 25;
+    if (this.hasNumber()) score += 25;
+    return score;
+  }
+
+  getPasswordStrengthLevel(): 'empty' | 'weak' | 'fair' | 'good' | 'strong' {
+    const pct = this.getPasswordStrengthPercent();
+    if (pct === 0) return 'empty';
+    if (pct <= 25) return 'weak';
+    if (pct <= 50) return 'fair';
+    if (pct <= 75) return 'good';
+    return 'strong';
+  }
+
+  getPasswordStrengthLabel(): string {
+    switch (this.getPasswordStrengthLevel()) {
+      case 'weak': return 'Débil';
+      case 'fair': return 'Regular';
+      case 'good': return 'Buena';
+      case 'strong': return 'Segura';
+      default: return 'Sin definir';
+    }
+  }
+
+  onVerificationCodeInput(rawValue: string): void {
+    this.verificationCode = String(rawValue || '').replace(/\D+/g, '').slice(0, 6);
+  }
+
+  formatResendCooldown(seconds: number): string {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  }
+
+  private startResendCooldown(seconds = 120): void {
+    this.stopResendCooldown();
+    this.resendCooldown = Math.max(0, Math.floor(seconds));
+    if (this.resendCooldown <= 0) return;
+
+    this.resendCooldownTimer = setInterval(() => {
+      if (this.resendCooldown <= 1) {
+        this.stopResendCooldown();
+      } else {
+        this.resendCooldown -= 1;
+      }
+    }, 1000);
+  }
+
+  private stopResendCooldown(): void {
+    if (this.resendCooldownTimer !== null) {
+      clearInterval(this.resendCooldownTimer);
+      this.resendCooldownTimer = null;
+    }
+    this.resendCooldown = 0;
+  }
+
+  resendVerificationCode(): void {
+    if (this.isResendingCode || this.resendCooldown > 0 || !this.verificationEmail) {
+      return;
+    }
+    this.isResendingCode = true;
+    this.resendFeedbackMsg = '';
+    this.resendFeedbackType = '';
+
+    this.authService.reenviarCodigoVerificacion(this.verificationEmail).subscribe({
+      next: (res) => {
+        this.isResendingCode = false;
+        this.resendFeedbackType = 'success';
+        this.resendFeedbackMsg = res.mensaje || 'Hemos enviado un nuevo código a tu correo.';
+        this.startResendCooldown(res.cooldown_segundos || 120);
+      },
+      error: (err) => {
+        this.isResendingCode = false;
+        this.resendFeedbackType = 'error';
+        this.resendFeedbackMsg = err.error?.error || 'No se pudo reenviar el código. Intenta nuevamente.';
+        if (typeof err.error?.cooldown_segundos === 'number' && err.error.cooldown_segundos > 0) {
+          this.startResendCooldown(err.error.cooldown_segundos);
+        }
+      }
+    });
+  }
+
   verifyCode(code: string): void {
-    if (!code || code.trim().length < 5) {
-      this.errorMsg = 'Por favor, ingresa un código válido.';
+    const cleanCode = String(code || '').replace(/\D+/g, '').trim();
+    if (cleanCode.length !== 6) {
+      this.errorMsg = 'Por favor, ingresa un código válido de 6 dígitos numéricos.';
       this.showErrorModal = true;
       return;
     }
     this.isSubmitting = true;
     this.errorMsg = '';
     
-    this.authService.verificarEmail(code.trim(), this.verificationEmail).subscribe({
+    this.authService.verificarEmail(cleanCode, this.verificationEmail).subscribe({
       next: (res) => {
         this.isSubmitting = false;
         this.requireVerification = false;
+        this.stopResendCooldown();
         
         this.successMsg = '¡Verificación exitosa! Bienvenido a Plaxtilineas.';
         this.showSuccessModal = true;

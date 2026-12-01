@@ -75,15 +75,16 @@ final class HostingerMailTransport extends AbstractTransport
         }
 
         $lastException = null;
-        for ($attempt = 1; $attempt <= 2; $attempt++) {
+        $delaysMicros = [400_000, 1_200_000];
+        for ($attempt = 1; $attempt <= 3; $attempt++) {
             try {
                 $this->sendApi->sendEmail($this->mailboxResourceId, $request);
 
                 return;
             } catch (Throwable $exception) {
                 $lastException = $exception;
-                if ($attempt < 2) {
-                    usleep(350_000);
+                if ($attempt < 3) {
+                    usleep($delaysMicros[$attempt - 1]);
                 }
             }
         }

@@ -429,21 +429,20 @@
             </small>
           </div>
 
-          <!-- Captcha Row en Registro -->
-          <div class="form-group captcha-group full-width-col">
-            <label class="form-field-label">Código de Seguridad</label>
-            <div class="captcha-row">
-              <div class="captcha-svg-container" [innerHTML]="captchaSvg"></div>
-              <button type="button" (click)="fetchCaptcha()" title="Recargar código" class="captcha-refresh-btn">
-                <span class="material-symbols-rounded">refresh</span>
-              </button>
-              <input formControlName="captcha_code" type="text" placeholder="Código" class="input-minimal captcha-input" maxlength="6" />
-            </div>
-          </div>
-
-          <!-- Requisitos de Contraseña -->
+          <!-- Requisitos de Contraseña + Barra de Progreso -->
           <div class="password-req-box full-width-col">
-            <span class="req-title">La contraseña debe incluir:</span>
+            <div class="pwd-req-header">
+              <span class="req-title">La contraseña debe incluir:</span>
+              <span class="pwd-strength-badge" [ngClass]="'level-' + getPasswordStrengthLevel()">
+                {{ getPasswordStrengthLabel() }} · {{ getPasswordStrengthPercent() }}%
+              </span>
+            </div>
+            <div class="pwd-progress-track" role="progressbar" [attr.aria-valuenow]="getPasswordStrengthPercent()" aria-valuemin="0" aria-valuemax="100">
+              <div class="pwd-progress-fill"
+                   [ngClass]="'level-' + getPasswordStrengthLevel()"
+                   [style.width.%]="getPasswordStrengthPercent()">
+              </div>
+            </div>
             <div class="req-chips-grid">
               <div class="req-chip" [class.met]="hasMinLength()">
                 <span class="material-symbols-rounded">{{ hasMinLength() ? 'check_circle' : 'radio_button_unchecked' }}</span>
@@ -461,6 +460,18 @@
                 <span class="material-symbols-rounded">{{ hasNumber() ? 'check_circle' : 'radio_button_unchecked' }}</span>
                 <span>Al menos 1 número</span>
               </div>
+            </div>
+          </div>
+
+          <!-- Captcha Row en Registro -->
+          <div class="form-group captcha-group full-width-col">
+            <label class="form-field-label">Código de Seguridad</label>
+            <div class="captcha-row">
+              <div class="captcha-svg-container" [innerHTML]="captchaSvg"></div>
+              <button type="button" (click)="fetchCaptcha()" title="Recargar código" class="captcha-refresh-btn">
+                <span class="material-symbols-rounded">refresh</span>
+              </button>
+              <input formControlName="captcha_code" type="text" placeholder="Código" class="input-minimal captcha-input" maxlength="6" />
             </div>
           </div>
 
@@ -512,19 +523,46 @@
         </div>
         <h3 class="verification-title">¡Verifica tu cuenta!</h3>
         <p class="verification-desc">
-          Hemos enviado un código numérico a tu correo electrónico. Ingrésalo a continuación para activar tu cuenta de inmediato.
+          Hemos enviado un código numérico de 6 dígitos a <strong>{{ verificationEmail }}</strong>. Ingrésalo a continuación para activar tu cuenta de inmediato.
         </p>
         
         <div class="verification-input-wrap">
-          <input type="text" #codigoVerificacion placeholder="123456" maxlength="6" 
+          <input type="text"
+                 inputmode="numeric"
+                 autocomplete="one-time-code"
+                 [ngModel]="verificationCode"
+                 (ngModelChange)="onVerificationCodeInput($event)"
+                 placeholder="123456"
+                 maxlength="6"
                  class="input-minimal text-center font-mono verification-code-box" />
           
           <button type="button" class="btn-primary-black"
-                  (click)="verifyCode(codigoVerificacion.value)" 
-                  [disabled]="isSubmitting">
+                  (click)="verifyCode(verificationCode)" 
+                  [disabled]="isSubmitting || verificationCode.length !== 6">
             <span>{{ isSubmitting ? 'Validando...' : 'Confirmar Código' }}</span>
             <span class="material-symbols-rounded">verified</span>
           </button>
+
+          <div style="margin-top: 14px; text-align: center;">
+            <p *ngIf="resendFeedbackMsg"
+               [style.color]="resendFeedbackType === 'success' ? '#15803d' : '#b91c1c'"
+               style="font-size: 0.8rem; margin: 0 0 8px 0; font-weight: 600;">
+              {{ resendFeedbackMsg }}
+            </p>
+            <button type="button"
+                    (click)="resendVerificationCode()"
+                    [disabled]="isResendingCode || resendCooldown > 0"
+                    style="background: transparent; border: 1px solid #d4d4d8; border-radius: 8px; padding: 8px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; color: #18181b;"
+                    [style.opacity]="(isResendingCode || resendCooldown > 0) ? '0.6' : '1'">
+              <ng-container *ngIf="isResendingCode">Reenviando código...</ng-container>
+              <ng-container *ngIf="!isResendingCode && resendCooldown > 0">
+                Reenviar código en {{ formatResendCooldown(resendCooldown) }}
+              </ng-container>
+              <ng-container *ngIf="!isResendingCode && resendCooldown === 0">
+                Reenviar código de verificación
+              </ng-container>
+            </button>
+          </div>
         </div>
       </div>
 

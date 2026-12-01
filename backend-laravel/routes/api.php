@@ -152,7 +152,8 @@ Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth');
     Route::post('/google', [AuthController::class, 'googleLogin'])->middleware('throttle:auth');
     Route::post('/recuperar-password', [AuthController::class, 'recuperarPassword'])->middleware('throttle:auth');
-    Route::get('/verificar-email', [AuthController::class, 'verificarEmail'])->middleware('throttle:auth');
+    Route::match(['get', 'post'], '/verificar-email', [AuthController::class, 'verificarEmail'])->middleware('throttle:auth');
+    Route::post('/reenviar-verificacion', [AuthController::class, 'reenviarVerificacion'])->middleware('throttle:auth');
 
     // Rutas protegidas
     Route::middleware('auth:sanctum')->group(function () {

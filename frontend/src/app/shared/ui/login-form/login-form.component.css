@@ -1006,7 +1006,79 @@
   letter-spacing: 0.08em;
   color: #a1a1aa;
   display: block;
+  margin-bottom: 0;
+}
+
+.pwd-req-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 8px;
+}
+
+.pwd-strength-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(113, 113, 122, 0.16);
+  color: #a1a1aa;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.pwd-strength-badge.level-weak {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+}
+
+.pwd-strength-badge.level-fair {
+  background: rgba(249, 115, 22, 0.16);
+  color: #fb923c;
+}
+
+.pwd-strength-badge.level-good {
+  background: rgba(234, 179, 8, 0.16);
+  color: #facc15;
+}
+
+.pwd-strength-badge.level-strong {
+  background: rgba(34, 197, 94, 0.16);
+  color: #4ade80;
+}
+
+.pwd-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #27272a;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.pwd-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: #52525b;
+  transition: width 0.28s ease, background-color 0.28s ease;
+}
+
+.pwd-progress-fill.level-weak {
+  background: #ef4444;
+}
+
+.pwd-progress-fill.level-fair {
+  background: #f97316;
+}
+
+.pwd-progress-fill.level-good {
+  background: #eab308;
+}
+
+.pwd-progress-fill.level-strong {
+  background: #22c55e;
 }
 
 .req-chips-grid {

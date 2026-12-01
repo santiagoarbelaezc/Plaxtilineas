@@ -268,3 +268,125 @@ test('usuario registrado con CC puede verificar correo e iniciar sesion recibien
         ->assertJsonPath('usuario.tipo_documento', 'CC')
         ->assertJsonPath('usuario.numero_documento', '1094999888');
 });
+
+test('codigo invalido falla y al ingresar el codigo correcto funciona de inmediato, y tras eliminar cuenta permite re-registrarse recibiendo nuevo correo', function () {
+    Mail::fake();
+
+    $captcha1 = 'cap-re-reg-1';
+    Captcha::query()->create([
+        'id' => $captcha1,
+        'codigo' => Hash::make('abcde'),
+        'expires_at' => now()->addMinutes(5),
+    ]);
+
+    $payload = [
+        'nombre' => 'Santiago',
+        'apellidos' => 'Arbelaez',
+        'tipo_documento' => 'CC',
+        'numero_documento' => '1094888777',
+        'edad' => 26,
+        'direccion' => 'Cra 19 # 19-35',
+        'ciudad' => 'Armenia',
+        'telefono' => '3157778899',
+        'correo' => 'ciclo.completo@test.com',
+        'password' => 'PasswordSeguro123',
+        'rol' => 'cliente',
+        'captchaId' => $captcha1,
+        'captchaCode' => 'abcde',
+    ];
+
+    $this->postJson('/api/auth/register', $payload)
+        ->assertStatus(201)
+        ->assertJsonPath('correo_enviado', true)
+        ->assertJsonPath('cooldown_segundos', 120);
+
+    $usuario = Usuario::query()->where('correo', 'ciclo.completo@test.com')->firstOrFail();
+    $codigoReal = (string) $usuario->token_verificacion;
+
+    // 1. Ingresar código incorrecto -> 400
+    $this->postJson('/api/auth/verificar-email', [
+        'correo' => 'ciclo.completo@test.com',
+        'token' => '000000',
+    ])->assertStatus(400);
+
+    // 2. Ingresar inmediatamente el código correcto (incluso con espacios y mayúsculas en correo) -> 200 al primer intento válido
+    $verifyRes = $this->postJson('/api/auth/verificar-email', [
+        'correo' => '  CICLO.COMPLETO@test.com ',
+        'token' => " {$codigoReal} ",
+    ])->assertOk();
+
+    $token = (string) $verifyRes->json('token');
+    expect($token)->not->toBeEmpty();
+
+    // 3. Eliminar la cuenta
+    $this->withHeader('Authorization', 'Bearer '.$token)
+        ->deleteJson('/api/auth/cuenta')
+        ->assertOk();
+
+    // 4. Volver a registrarse con el mismo correo -> debe enviar un nuevo código de inmediato
+    $captcha2 = 'cap-re-reg-2';
+    Captcha::query()->create([
+        'id' => $captcha2,
+        'codigo' => Hash::make('fghij'),
+        'expires_at' => now()->addMinutes(5),
+    ]);
+
+    $payload['captchaId'] = $captcha2;
+    $payload['captchaCode'] = 'fghij';
+
+    $this->postJson('/api/auth/register', $payload)
+        ->assertStatus(201)
+        ->assertJsonPath('correo_enviado', true)
+        ->assertJsonPath('cooldown_segundos', 120);
+
+    Mail::assertSent(VerificacionEmailMailable::class, 2);
+});
+
+test('reenviar codigo de verificacion exige esperar 2 minutos (120 segundos) entre envios', function () {
+    Mail::fake();
+    $this->freezeTime();
+
+    $captchaId = 'cap-resend-1';
+    Captcha::query()->create([
+        'id' => $captchaId,
+        'codigo' => Hash::make('abcde'),
+        'expires_at' => now()->addMinutes(5),
+    ]);
+
+    $this->postJson('/api/auth/register', [
+        'nombre' => 'Laura',
+        'apellidos' => 'Mendez',
+        'tipo_documento' => 'CC',
+        'numero_documento' => '1094555666',
+        'edad' => 24,
+        'direccion' => 'Calle 20 # 10-15',
+        'ciudad' => 'Armenia',
+        'telefono' => '3105551234',
+        'correo' => 'reenvio@test.com',
+        'password' => 'PasswordSeguro123',
+        'rol' => 'cliente',
+        'captchaId' => $captchaId,
+        'captchaCode' => 'abcde',
+    ])->assertStatus(201);
+
+    // Intento inmediato de reenvío -> 429 con cooldown_segundos
+    $this->postJson('/api/auth/reenviar-verificacion', [
+        'correo' => 'reenvio@test.com',
+    ])->assertStatus(429)
+        ->assertJsonStructure(['error', 'cooldown_segundos']);
+
+    // Al minuto 1:59 todavía bloqueado
+    $this->travel(119)->seconds();
+    $this->postJson('/api/auth/reenviar-verificacion', [
+        'correo' => 'reenvio@test.com',
+    ])->assertStatus(429);
+
+    // Al cumplirse 2 minutos (120+ segundos) -> permite reenviar y genera nuevo código
+    $this->travel(2)->seconds();
+    $this->postJson('/api/auth/reenviar-verificacion', [
+        'correo' => 'reenvio@test.com',
+    ])->assertOk()
+        ->assertJsonPath('cooldown_segundos', 120);
+
+    Mail::assertSent(VerificacionEmailMailable::class, 2);
+});

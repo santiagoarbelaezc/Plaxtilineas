@@ -30,6 +30,7 @@ class VerificacionEmailMailable extends Mailable
     {
         $nombre = htmlspecialchars($this->nombre, ENT_QUOTES, 'UTF-8');
         $codigo = htmlspecialchars($this->codigo, ENT_QUOTES, 'UTF-8');
+        $horaEmision = now()->format('d/m/Y H:i:s');
 
         return new Content(
             htmlString: '
@@ -44,7 +45,7 @@ class VerificacionEmailMailable extends Mailable
                                 <div style="font-size:12px;color:#15803d;letter-spacing:2px;text-transform:uppercase;">Código de verificación</div>
                                 <div style="margin-top:10px;color:#0f172a;font-size:34px;font-weight:800;letter-spacing:8px;">'.$codigo.'</div>
                             </div>
-                            <p style="margin:0;color:#94a3b8;font-size:13px;line-height:1.6;">Este código es válido durante 24 horas. Si no solicitaste esta cuenta, puedes ignorar este mensaje.</p>
+                            <p style="margin:0;color:#94a3b8;font-size:13px;line-height:1.6;">Este código es válido durante 24 horas (generado el '.$horaEmision.'). Si no solicitaste esta cuenta, puedes ignorar este mensaje.</p>
                         </div>
                         <div style="border-top:1px solid #e2e8f0;padding:20px 36px;text-align:center;color:#94a3b8;font-size:12px;line-height:1.6;">Plásticos técnicos, espumas industriales y soluciones para tu negocio.<br><strong style="color:#0f172a;">Plaxtilineas SAS</strong></div>
                     </div>

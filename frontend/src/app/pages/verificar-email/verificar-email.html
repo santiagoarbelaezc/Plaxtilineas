@@ -15,8 +15,10 @@
       <form (ngSubmit)="onSubmitCode()" class="code-form">
         <div class="w-full mb-1">
           <input 
-            type="text" 
-            [(ngModel)]="codigo" 
+            type="text"
+            inputmode="numeric"
+            [ngModel]="codigo"
+            (ngModelChange)="onCodigoInput($event)"
             name="codigo" 
             placeholder="000000" 
             maxlength="6"
@@ -27,6 +29,28 @@
         <button type="submit" [disabled]="codigo.length !== 6" class="btn-primary">
           Confirmar Código
         </button>
+
+        <div *ngIf="correo" style="margin-top: 14px; text-align: center;">
+          <p *ngIf="resendMsg"
+             [style.color]="resendType === 'success' ? '#15803d' : '#b91c1c'"
+             style="font-size: 0.82rem; margin: 0 0 8px 0; font-weight: 600;">
+            {{ resendMsg }}
+          </p>
+          <button
+            type="button"
+            (click)="reenviarCodigo()"
+            [disabled]="isResending || resendCooldown > 0"
+            class="btn-secondary"
+            style="width: 100%;">
+            <ng-container *ngIf="isResending">Reenviando código...</ng-container>
+            <ng-container *ngIf="!isResending && resendCooldown > 0">
+              Reenviar código en {{ formatCooldown(resendCooldown) }}
+            </ng-container>
+            <ng-container *ngIf="!isResending && resendCooldown === 0">
+              Reenviar código de verificación
+            </ng-container>
+          </button>
+        </div>
       </form>
     </div>
 
