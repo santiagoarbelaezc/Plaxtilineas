@@ -130,6 +130,8 @@ test('actualizar estado y eliminar un pedido como admin quedan registrados en au
         'estado' => 'en_camino',
         'guia_numero' => 'GUIA-9988',
         'transportadora' => 'Servientrega',
+        'evidencia_envio_url' => 'https://res.cloudinary.com/demo/image/upload/v1/envio.jpg',
+        'factura_electronica_url' => 'https://res.cloudinary.com/demo/raw/upload/v1/factura.pdf',
     ]);
     $resEstado->assertStatus(200);
 
