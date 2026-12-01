@@ -9,6 +9,7 @@ use App\Exceptions\Domain\AccesoNoPermitidoException;
 use App\Services\AdminAuditService;
 use Closure;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureUserIsAdmin
@@ -36,11 +37,13 @@ class EnsureUserIsAdmin
             throw new AccesoNoPermitidoException('Acceso no permitido. Se requieren permisos de administrador.');
         }
 
-        if ($user->currentAccessToken() !== null && ! $user->tokenCan('role:admin')) {
+        /** @var mixed $currentToken */
+        $currentToken = $user->currentAccessToken();
+        if ($currentToken instanceof PersonalAccessToken && $currentToken->exists && ! $user->tokenCan('role:admin')) {
             throw new AccesoNoPermitidoException('El token de sesión no posee privilegios de administrador.');
         }
 
-        if (method_exists($user, 'tienePasswordTemporal') && $user->tienePasswordTemporal()) {
+        if ($user->tienePasswordTemporal()) {
             throw new AccesoNoPermitidoException('Debes cambiar tu contraseña temporal antes de acceder al panel de administración.');
         }
 

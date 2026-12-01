@@ -699,6 +699,7 @@ class AuthController extends Controller
     private function revokeOtherTokens(Usuario $usuario): void
     {
         try {
+            /** @var mixed $currentToken */
             $currentToken = $usuario->currentAccessToken();
             $currentTokenId = is_object($currentToken) && isset($currentToken->id)
                 ? (int) $currentToken->id
