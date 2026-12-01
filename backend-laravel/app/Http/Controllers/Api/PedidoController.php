@@ -24,8 +24,10 @@ use App\Services\AdminAuditService;
 use App\Services\CaptchaService;
 use App\Services\Catalogo\CatalogoApiService;
 use App\Support\ApiResponse;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class PedidoController extends Controller
 {
@@ -565,6 +567,12 @@ class PedidoController extends Controller
         $file = $request->file('factura');
         if (! $file) {
             return ApiResponse::error('Debes adjuntar el archivo de la factura electrónica.', 422);
+        }
+
+        if (! Schema::hasColumn('pedidos', 'factura_electronica_url')) {
+            Schema::table('pedidos', function (Blueprint $table): void {
+                $table->string('factura_electronica_url', 500)->nullable();
+            });
         }
 
         $uploaded = $this->mediaStorage->upload($file, 'plaxtilineas/facturas_electronicas');
