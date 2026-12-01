@@ -42,6 +42,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $fecha_entrega
  * @property string|null $evidencia_envio_url
  * @property string|null $evidencia_entrega_url
+ * @property string|null $factura_electronica_url
  * @property EstadoPedido $estado
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -87,6 +88,7 @@ class Pedido extends Model
         'fecha_entrega',
         'evidencia_envio_url',
         'evidencia_entrega_url',
+        'factura_electronica_url',
         'estado',
     ];
 

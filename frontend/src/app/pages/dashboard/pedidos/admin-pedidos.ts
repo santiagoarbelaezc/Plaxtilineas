@@ -269,6 +269,7 @@ export class AdminPedidos implements OnInit {
       guia_numero?: string;
       evidencia_envio_url?: string;
       evidencia_entrega_url?: string;
+      factura_electronica_url?: string;
       solicitud_cliente?: boolean;
     }
   ): void {
@@ -343,6 +344,7 @@ export class AdminPedidos implements OnInit {
               if (extra?.transportadora) updated.transportadora = extra.transportadora;
               if (extra?.evidencia_envio_url) updated.evidencia_envio_url = extra.evidencia_envio_url;
               if (extra?.evidencia_entrega_url) updated.evidencia_entrega_url = extra.evidencia_entrega_url;
+              if (extra?.factura_electronica_url) updated.factura_electronica_url = extra.factura_electronica_url;
               if (estadoFinal === 'en_camino' && !updated.fecha_envio) {
                 updated.fecha_envio = new Date().toISOString();
               }
@@ -573,8 +575,124 @@ export class AdminPedidos implements OnInit {
     this.abrirModalEntrega(pedido, false);
   }
 
+  abrirModalFacturaElectronica(pedido: Pedido): void {
+    const tieneFacturaPrevia = !!pedido.factura_electronica_url;
+
+    Swal.fire({
+      width: 500,
+      padding: '24px 26px',
+      background: '#ffffff',
+      title: '',
+      html: `
+        <div style="text-align: left; font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif; color: #09090b;">
+          <div style="display:flex; align-items:center; gap:10px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid #f4f4f5;">
+            <div style="width:40px; height:40px; border-radius:12px; background:#2563eb; color:#ffffff; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+              </svg>
+            </div>
+            <div>
+              <span style="display:block; font-size:0.68rem; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:#2563eb;">
+                Facturación Electrónica &bull; ${pedido.codigo_pedido}
+              </span>
+              <h2 style="margin:2px 0 0 0; font-size:1.1rem; font-weight:800; color:#09090b;">
+                ${tieneFacturaPrevia ? 'Actualizar Factura Electrónica' : 'Adjuntar Factura Electrónica'}
+              </h2>
+            </div>
+          </div>
+
+          <p style="margin:0 0 14px 0; font-size:0.84rem; color:#52525b; line-height:1.5;">
+            Adjunta la <strong>factura electrónica</strong> (PDF o imagen) para que quede disponible en la cuenta del cliente (aplica para envío a domicilio y recogida en tienda).
+          </p>
+
+          ${tieneFacturaPrevia ? `
+            <div style="margin-bottom:12px; padding:10px 12px; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe; font-size:0.78rem; color:#1e40af; display:flex; justify-content:space-between; align-items:center;">
+              <span>✓ Ya existe una factura cargada</span>
+              <a href="${pedido.factura_electronica_url}" target="_blank" rel="noopener noreferrer" style="color:#2563eb; font-weight:700; text-decoration:underline;">Ver actual</a>
+            </div>
+          ` : ''}
+
+          <input id="swal-only-factura-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" style="width:100%; padding:10px; border:1.5px dashed #93c5fd; border-radius:10px; background:#eff6ff; font-size:0.82rem; font-family:inherit; box-sizing:border-box; cursor:pointer;" />
+          <span style="display:block; margin-top:6px; font-size:0.72rem; color:#64748b;">Formatos permitidos: PDF, JPG, PNG o WEBP (máx. 10 MB).</span>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: 'Subir Factura',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#2563eb',
+      cancelButtonColor: '#f4f4f5',
+      didOpen: () => {
+        const cancelBtn = Swal.getCancelButton();
+        if (cancelBtn) {
+          cancelBtn.style.color = '#18181b';
+          cancelBtn.style.border = '1px solid #e4e4e7';
+        }
+      },
+      preConfirm: () => {
+        const input = document.getElementById('swal-only-factura-file') as HTMLInputElement | null;
+        const file = input?.files?.[0] || null;
+        if (!file) {
+          Swal.showValidationMessage('Debes seleccionar el archivo de la factura electrónica.');
+          return false;
+        }
+        const validTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+        if (!validTypes.includes(file.type)) {
+          Swal.showValidationMessage('Formato no válido. Usa PDF, JPG, PNG o WEBP.');
+          return false;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+          Swal.showValidationMessage('La factura electrónica no puede superar los 10 MB.');
+          return false;
+        }
+        return file;
+      }
+    }).then((result) => {
+      if (!result.isConfirmed || !result.value) return;
+      const archivo = result.value as File;
+      this.updatingId.set(pedido.id);
+      this.pedidoService.adminSubirFacturaElectronica(pedido.id, archivo).subscribe({
+        next: (uploadRes: any) => {
+          const facturaUrl = uploadRes?.data?.factura_electronica_url || uploadRes?.factura_electronica_url;
+          this.pedidos.update(list =>
+            list.map(p => {
+              if (p.id === pedido.id) {
+                const updated = { ...p, factura_electronica_url: facturaUrl || p.factura_electronica_url };
+                if (this.selectedPedido()?.id === pedido.id) {
+                  this.selectedPedido.set(updated);
+                }
+                return updated;
+              }
+              return p;
+            })
+          );
+          this.updatingId.set(null);
+          Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: 'Factura electrónica cargada y visible para el cliente',
+            showConfirmButton: false,
+            timer: 3200
+          });
+        },
+        error: (err) => {
+          this.updatingId.set(null);
+          Swal.fire(
+            'Error subiendo factura',
+            err?.error?.error || err?.error?.message || 'No se pudo subir la factura electrónica.',
+            'error'
+          );
+        }
+      });
+    });
+  }
+
   private abrirModalEntrega(pedido: Pedido, recargarAlCancelar: boolean): void {
     const tieneEvidenciaPrevia = !!pedido.evidencia_entrega_url;
+    const tieneFacturaPrevia = !!pedido.factura_electronica_url;
 
     Swal.fire({
       width: 520,
@@ -656,6 +774,27 @@ export class AdminPedidos implements OnInit {
                 </div>
               </div>
             </div>
+          </div>
+
+          <div style="margin-top: 16px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px;">
+              <label style="font-weight:700; font-size:0.8rem; color:#3f3f46; text-transform:uppercase; letter-spacing:0.04em;">
+                Factura Electrónica del Cliente <span style="color:#ef4444;">*</span>
+              </label>
+              <span style="font-size:0.7rem; font-weight:700; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 8px; border-radius:999px;">
+                ${tieneFacturaPrevia ? '✓ Ya adjuntada' : 'Obligatoria · PDF o Imagen'}
+              </span>
+            </div>
+            ${tieneFacturaPrevia ? `
+              <div style="margin-bottom:8px; padding:8px 10px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe; font-size:0.76rem; color:#1e40af; display:flex; justify-content:space-between; align-items:center;">
+                <span>Factura electrónica lista para el cliente</span>
+                <a href="${pedido.factura_electronica_url}" target="_blank" rel="noopener noreferrer" style="color:#2563eb; font-weight:700; text-decoration:underline;">Ver actual</a>
+              </div>
+            ` : ''}
+            <input id="swal-entrega-factura-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" style="width:100%; padding:9px 10px; border:1.5px dashed #93c5fd; border-radius:10px; background:#eff6ff; font-size:0.8rem; font-family:inherit; box-sizing:border-box; cursor:pointer;" />
+            <span style="display:block; margin-top:4px; font-size:0.71rem; color:#64748b;">
+              ${tieneFacturaPrevia ? 'Opcional: selecciona un archivo solo si deseas reemplazar la factura actual.' : 'PDF, JPG, PNG o WEBP (máx. 10 MB) · Visible para el cliente.'}
+            </span>
           </div>
         </div>
       `,
@@ -777,12 +916,29 @@ export class AdminPedidos implements OnInit {
       preConfirm: () => {
         const fileInput = document.getElementById('swal-entrega-file') as HTMLInputElement | null;
         const archivo: File | null = (window as any).__plxEntregaFile || fileInput?.files?.[0] || null;
+        const facturaInput = document.getElementById('swal-entrega-factura-file') as HTMLInputElement | null;
+        const archivoFactura: File | null = facturaInput?.files?.[0] || null;
 
         if (!archivo && !pedido.evidencia_entrega_url) {
           Swal.showValidationMessage('Debes adjuntar una foto de evidencia de la entrega para marcar el pedido como entregado.');
           return false;
         }
-        return { archivo };
+        if (!archivoFactura && !pedido.factura_electronica_url) {
+          Swal.showValidationMessage('Debes adjuntar la factura electrónica del cliente para marcar el pedido como entregado.');
+          return false;
+        }
+        if (archivoFactura) {
+          const validTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+          if (!validTypes.includes(archivoFactura.type)) {
+            Swal.showValidationMessage('Formato de factura no válido. Usa PDF, JPG, PNG o WEBP.');
+            return false;
+          }
+          if (archivoFactura.size > 10 * 1024 * 1024) {
+            Swal.showValidationMessage('La factura electrónica no puede superar los 10 MB.');
+            return false;
+          }
+        }
+        return { archivo, archivoFactura };
       }
     }).then((result) => {
       (window as any).__plxEntregaFile = null;
@@ -793,16 +949,43 @@ export class AdminPedidos implements OnInit {
         return;
       }
 
-      const { archivo } = result.value as { archivo: File | null };
+      const { archivo, archivoFactura } = result.value as { archivo: File | null; archivoFactura: File | null };
+
+      const continuarConFacturaYEstado = (evidenciaEntregaUrl?: string) => {
+        if (archivoFactura) {
+          this.updatingId.set(pedido.id);
+          this.pedidoService.adminSubirFacturaElectronica(pedido.id, archivoFactura).subscribe({
+            next: (facturaRes: any) => {
+              const facturaUrl = facturaRes?.data?.factura_electronica_url || facturaRes?.factura_electronica_url;
+              this.ejecutarActualizacion(pedido.id, 'entregado', {
+                ...(evidenciaEntregaUrl ? { evidencia_entrega_url: evidenciaEntregaUrl } : {}),
+                ...(facturaUrl ? { factura_electronica_url: facturaUrl } : {}),
+              });
+            },
+            error: (err) => {
+              this.updatingId.set(null);
+              Swal.fire(
+                'Error subiendo factura',
+                err?.error?.error || err?.error?.message || 'No se pudo subir la factura electrónica.',
+                'error'
+              );
+              if (recargarAlCancelar) this.cargarPedidos();
+            }
+          });
+        } else {
+          this.ejecutarActualizacion(pedido.id, 'entregado', {
+            ...(evidenciaEntregaUrl ? { evidencia_entrega_url: evidenciaEntregaUrl } : {}),
+            ...(pedido.factura_electronica_url ? { factura_electronica_url: pedido.factura_electronica_url } : {}),
+          });
+        }
+      };
 
       if (archivo) {
         this.updatingId.set(pedido.id);
         this.pedidoService.adminSubirEvidenciaEntrega(pedido.id, archivo).subscribe({
           next: (uploadRes: any) => {
             const urlSubida = uploadRes?.data?.evidencia_entrega_url || uploadRes?.evidencia_entrega_url;
-            this.ejecutarActualizacion(pedido.id, 'entregado', {
-              evidencia_entrega_url: urlSubida || undefined,
-            });
+            continuarConFacturaYEstado(urlSubida || undefined);
           },
           error: (err) => {
             this.updatingId.set(null);
@@ -817,9 +1000,7 @@ export class AdminPedidos implements OnInit {
           }
         });
       } else {
-        this.ejecutarActualizacion(pedido.id, 'entregado', {
-          evidencia_entrega_url: pedido.evidencia_entrega_url || undefined,
-        });
+        continuarConFacturaYEstado(pedido.evidencia_entrega_url || undefined);
       }
     });
   }
@@ -844,6 +1025,7 @@ export class AdminPedidos implements OnInit {
     ].join('');
 
     const tieneEvidenciaPrevia = !!pedido.evidencia_envio_url;
+    const tieneFacturaPrevia = !!pedido.factura_electronica_url;
 
     Swal.fire({
       width: 540,
@@ -897,10 +1079,10 @@ export class AdminPedidos implements OnInit {
           <div>
             <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px;">
               <label style="font-weight:700; font-size:0.8rem; color:#3f3f46; text-transform:uppercase; letter-spacing:0.04em;">
-                Evidencia Fotográfica del Envío
+                Evidencia Fotográfica del Envío <span style="color:#ef4444;">*</span>
               </label>
-              <span style="font-size:0.7rem; font-weight:700; color:#16a34a; background:#f0fdf4; border:1px solid #bbf7d0; padding:2px 8px; border-radius:999px;">
-                Opcional · Visible al cliente
+              <span style="font-size:0.7rem; font-weight:700; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; padding:2px 8px; border-radius:999px;">
+                Obligatoria · Visible al cliente
               </span>
             </div>
 
@@ -946,6 +1128,27 @@ export class AdminPedidos implements OnInit {
                 </div>
               </div>
             </div>
+          </div>
+
+          <div style="margin-top: 16px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 6px;">
+              <label style="font-weight:700; font-size:0.8rem; color:#3f3f46; text-transform:uppercase; letter-spacing:0.04em;">
+                Factura Electrónica del Cliente <span style="color:#ef4444;">*</span>
+              </label>
+              <span style="font-size:0.7rem; font-weight:700; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 8px; border-radius:999px;">
+                ${tieneFacturaPrevia ? '✓ Ya adjuntada' : 'Obligatoria · PDF o Imagen'}
+              </span>
+            </div>
+            ${tieneFacturaPrevia ? `
+              <div style="margin-bottom:8px; padding:8px 10px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe; font-size:0.76rem; color:#1e40af; display:flex; justify-content:space-between; align-items:center;">
+                <span>Factura electrónica lista para el cliente</span>
+                <a href="${pedido.factura_electronica_url}" target="_blank" rel="noopener noreferrer" style="color:#2563eb; font-weight:700; text-decoration:underline;">Ver actual</a>
+              </div>
+            ` : ''}
+            <input id="swal-envio-factura-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" style="width:100%; padding:9px 10px; border:1.5px dashed #93c5fd; border-radius:10px; background:#eff6ff; font-size:0.8rem; font-family:inherit; box-sizing:border-box; cursor:pointer;" />
+            <span style="display:block; margin-top:4px; font-size:0.71rem; color:#64748b;">
+              ${tieneFacturaPrevia ? 'Opcional: selecciona un archivo solo si deseas reemplazar la factura actual.' : 'PDF, JPG, PNG o WEBP (máx. 10 MB) · Visible para el cliente.'}
+            </span>
           </div>
         </div>
       `,
@@ -1071,6 +1274,8 @@ export class AdminPedidos implements OnInit {
         const guia = ((document.getElementById('swal-guia') as HTMLInputElement)?.value || '').trim();
         const fileInput = document.getElementById('swal-evidencia-file') as HTMLInputElement | null;
         const archivo: File | null = (window as any).__plxEvidenciaFile || fileInput?.files?.[0] || null;
+        const facturaInput = document.getElementById('swal-envio-factura-file') as HTMLInputElement | null;
+        const archivoFactura: File | null = facturaInput?.files?.[0] || null;
 
         const transportadora = selectVal === '__OTRA__' ? otraVal : selectVal.trim();
 
@@ -1082,13 +1287,32 @@ export class AdminPedidos implements OnInit {
           Swal.showValidationMessage('El número de guía es obligatorio.');
           return false;
         }
+        if (!archivo && !pedido.evidencia_envio_url) {
+          Swal.showValidationMessage('Debes adjuntar la foto de evidencia del envío.');
+          return false;
+        }
         if (archivo && archivo.size > 5 * 1024 * 1024) {
           Swal.showValidationMessage('La foto de evidencia no puede superar los 5 MB.');
           return false;
         }
+        if (!archivoFactura && !pedido.factura_electronica_url) {
+          Swal.showValidationMessage('Debes adjuntar la factura electrónica del cliente.');
+          return false;
+        }
+        if (archivoFactura) {
+          const validTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+          if (!validTypes.includes(archivoFactura.type)) {
+            Swal.showValidationMessage('Formato de factura no válido. Usa PDF, JPG, PNG o WEBP.');
+            return false;
+          }
+          if (archivoFactura.size > 10 * 1024 * 1024) {
+            Swal.showValidationMessage('La factura electrónica no puede superar los 10 MB.');
+            return false;
+          }
+        }
 
         delete (window as any).__plxEvidenciaFile;
-        return { transportadora, guia, archivo };
+        return { transportadora, guia, archivo, archivoFactura };
       }
     }).then((result) => {
       delete (window as any).__plxEvidenciaFile;
@@ -1097,10 +1321,43 @@ export class AdminPedidos implements OnInit {
         return;
       }
 
-      const { transportadora, guia, archivo } = result.value as {
+      const { transportadora, guia, archivo, archivoFactura } = result.value as {
         transportadora: string;
         guia: string;
         archivo: File | null;
+        archivoFactura: File | null;
+      };
+
+      const continuarConFacturaYEstado = (evidenciaUrl?: string) => {
+        if (archivoFactura) {
+          this.updatingId.set(pedido.id);
+          this.pedidoService.adminSubirFacturaElectronica(pedido.id, archivoFactura).subscribe({
+            next: (facturaRes: any) => {
+              const facturaUrl = facturaRes?.data?.factura_electronica_url || facturaRes?.factura_electronica_url;
+              this.ejecutarActualizacion(pedido.id, nuevoEstado, {
+                transportadora,
+                guia_numero: guia,
+                ...(evidenciaUrl ? { evidencia_envio_url: evidenciaUrl } : {}),
+                ...(facturaUrl ? { factura_electronica_url: facturaUrl } : {}),
+              });
+            },
+            error: (err) => {
+              this.updatingId.set(null);
+              Swal.fire(
+                'Error subiendo factura',
+                err?.error?.message || err?.error?.error || 'No se pudo subir la factura electrónica.',
+                'error'
+              );
+            },
+          });
+        } else {
+          this.ejecutarActualizacion(pedido.id, nuevoEstado, {
+            transportadora,
+            guia_numero: guia,
+            ...(evidenciaUrl ? { evidencia_envio_url: evidenciaUrl } : {}),
+            ...(pedido.factura_electronica_url ? { factura_electronica_url: pedido.factura_electronica_url } : {}),
+          });
+        }
       };
 
       if (archivo) {
@@ -1108,11 +1365,7 @@ export class AdminPedidos implements OnInit {
         this.pedidoService.adminSubirEvidenciaEnvio(pedido.id, archivo).subscribe({
           next: (uploadRes: any) => {
             const evidenciaUrl = uploadRes?.data?.evidencia_envio_url || uploadRes?.evidencia_envio_url;
-            this.ejecutarActualizacion(pedido.id, nuevoEstado, {
-              transportadora,
-              guia_numero: guia,
-              ...(evidenciaUrl ? { evidencia_envio_url: evidenciaUrl } : {}),
-            });
+            continuarConFacturaYEstado(evidenciaUrl || undefined);
           },
           error: (err) => {
             this.updatingId.set(null);
@@ -1124,10 +1377,7 @@ export class AdminPedidos implements OnInit {
           },
         });
       } else {
-        this.ejecutarActualizacion(pedido.id, nuevoEstado, {
-          transportadora,
-          guia_numero: guia,
-        });
+        continuarConFacturaYEstado(pedido.evidencia_envio_url || undefined);
       }
     });
   }

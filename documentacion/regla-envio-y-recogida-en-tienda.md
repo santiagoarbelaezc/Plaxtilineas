@@ -1,11 +1,11 @@
-# Regla de Negocio: Compra Mínima Unificada (\$25.000) — Domicilio y Recogida en Tienda (\$0)
+# Regla de Negocio: Envío a Domicilio (Mínimo \$25.000) y Recogida en Tienda (\$0, Sin Mínimo)
 
 ## 1. Resumen de la regla
 
 | Modalidad (`tipo_entrega`) | Compra mínima (subtotal) | Costo de envío | Evidencia de entrega (Admin) |
 | :--- | :--- | :--- | :--- |
 | **`domicilio`** (Envío a domicilio) | **\$25.000 COP** (cualquier ciudad) | **\$10.000 COP** | Obligatoria (foto en Cloudinary) |
-| **`recogida_tienda`** (Recoger en tienda) | **\$25.000 COP** | **\$0 COP (Gratis)** | Obligatoria (foto en Cloudinary) |
+| **`recogida_tienda`** (Recoger en tienda) | **Sin mínimo** (cualquier valor) | **\$0 COP (Gratis)** | Obligatoria (foto en Cloudinary) |
 
 * **Sede de recogida:** Plaxtilineas — Sede Principal (`Cra. 19 #19-35, Armenia, Quindío`).
 * **Horario de atención:** Lunes a Viernes 8:00 a.m. - 6:00 p.m. · Sábados 8:00 a.m. - 2:00 p.m.

@@ -78,6 +78,7 @@ export class PedidoService {
       transportadora?: string;
       evidencia_envio_url?: string;
       evidencia_entrega_url?: string;
+      factura_electronica_url?: string;
       solicitud_cliente?: boolean;
     } = {}
   ): Observable<any> {
@@ -100,6 +101,15 @@ export class PedidoService {
     const formData = new FormData();
     formData.append('evidencia', archivo);
     return this.http.post(`${environment.apiUrl}/admin/pedidos/${pedidoId}/evidencia-entrega`, formData);
+  }
+
+  /**
+   * Admin: subir factura electrónica (PDF o imagen) a Cloudinary
+   */
+  adminSubirFacturaElectronica(pedidoId: number, archivo: File): Observable<any> {
+    const formData = new FormData();
+    formData.append('factura', archivo);
+    return this.http.post(`${environment.apiUrl}/admin/pedidos/${pedidoId}/factura-electronica`, formData);
   }
 
   adminEliminarPedido(pedidoId: number, confirmacion: string): Observable<any> {

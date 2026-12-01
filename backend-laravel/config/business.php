@@ -11,8 +11,6 @@ return [
 
     'costo_envio_cop' => (float) env('COSTO_ENVIO_COP', 10000),
 
-    'compra_minima_cop' => (float) env('COMPRA_MINIMA_COP', 25000),
-
     'envio_compra_minima_cop' => (float) env('ENVIO_COMPRA_MINIMA_COP', 25000),
 
     'tienda' => [

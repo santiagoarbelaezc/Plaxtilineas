@@ -230,6 +230,17 @@
             </a>
           </div>
 
+          <div class="activity-item" *ngIf="p.factura_electronica_url">
+            <div class="activity-dot success"></div>
+            <div class="activity-header">
+              <span>Factura Electrónica del Cliente</span>
+              <a [href]="p.factura_electronica_url" target="_blank" rel="noopener noreferrer" class="activity-time" style="color: #2563eb; text-decoration: underline; font-weight: 700;">
+                Ver / Descargar factura
+              </a>
+            </div>
+            <p class="activity-desc">Documento fiscal adjuntado y visible para el cliente</p>
+          </div>
+
           <div class="activity-item" *ngIf="p.fecha_entrega">
             <div class="activity-dot success"></div>
             <div class="activity-header">
@@ -255,6 +266,20 @@
 
         <!-- Botones de Acción de Envío -->
         <div style="margin-top: 24px; display: flex; flex-direction: column; gap: 10px;">
+          <button
+            *ngIf="['pagado', 'confirmado', 'en_preparacion', 'en_camino', 'entregado'].includes(p.estado)"
+            class="btn-detail-action"
+            style="background: #2563eb; color: #ffffff;"
+            (click)="abrirModalFacturaElectronica(p)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="16" y1="13" x2="8" y2="13"></line>
+              <line x1="16" y1="17" x2="8" y2="17"></line>
+            </svg>
+            {{ p.factura_electronica_url ? 'Actualizar Factura Electrónica' : 'Adjuntar Factura Electrónica' }}
+          </button>
+
           <button
             *ngIf="p.estado === 'en_camino' || (p.tipo_entrega === 'recogida_tienda' && ['pagado', 'confirmado', 'en_preparacion'].includes(p.estado))"
             class="btn-detail-action"

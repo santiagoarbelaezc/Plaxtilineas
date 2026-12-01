@@ -22,7 +22,8 @@ class CambioEstadoPedidoMailable extends Mailable
         public ?string $guiaNumero = null,
         public ?string $transportadora = null,
         public ?string $evidenciaEnvioUrl = null,
-        public ?string $evidenciaEntregaUrl = null
+        public ?string $evidenciaEntregaUrl = null,
+        public ?string $facturaElectronicaUrl = null
     ) {}
 
     public function envelope(): Envelope
@@ -65,10 +66,19 @@ class CambioEstadoPedidoMailable extends Mailable
                 .'</div>';
         }
 
+        $facturaHtml = '';
+        if ($this->facturaElectronicaUrl) {
+            $facturaHtml = '<div style="margin-top: 15px; padding: 14px; background: #eff6ff; border-left: 4px solid #2563eb; border-radius: 6px;">'
+                .'<p style="margin: 0 0 8px 0; color: #1e3a8a;"><strong>Factura Electrónica Disponible</strong></p>'
+                .'<p style="margin: 0;"><a href="'.e($this->facturaElectronicaUrl).'" target="_blank" style="display:inline-block;padding:9px 16px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:bold;font-size:13px;">Descargar Factura Electrónica</a></p>'
+                .'</div>';
+        }
+
         $html = '<div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 10px; color: #09090b;">'
             .'<h2 style="color: #09090b; margin-top: 0;">Hola, '.e($this->nombreCliente).'</h2>'
             .$estadoHtml
             .$guiaHtml
+            .$facturaHtml
             .$entregaHtml
             .'<p style="margin-top: 25px; color: #64748b; font-size: 13px;">Si tienes dudas sobre tu pedido, contáctanos a soporte@plaxtilineas.com.</p>'
             .'</div>';

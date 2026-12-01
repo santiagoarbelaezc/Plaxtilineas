@@ -218,6 +218,7 @@ Route::middleware(['auth:sanctum', 'admin'])->prefix('admin')->group(function ()
     Route::put('/pedidos/{id}/estado', [PedidoController::class, 'adminActualizarEstado']);
     Route::post('/pedidos/{id}/evidencia-envio', [PedidoController::class, 'adminSubirEvidenciaEnvio']);
     Route::post('/pedidos/{id}/evidencia-entrega', [PedidoController::class, 'adminSubirEvidenciaEntrega']);
+    Route::post('/pedidos/{id}/factura-electronica', [PedidoController::class, 'adminSubirFacturaElectronica']);
     Route::delete('/pedidos/{id}', [PedidoController::class, 'adminEliminar']);
 });
 

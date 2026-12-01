@@ -356,8 +356,6 @@ import Swal from 'sweetalert2';
                     type="button"
                     class="delivery-mode-card"
                     [class.selected]="tipoEntrega() === 'recogida_tienda'"
-                    [class.disabled]="!puedeElegirDomicilio()"
-                    [disabled]="!puedeElegirDomicilio()"
                     (click)="setTipoEntrega('recogida_tienda')">
                     <div class="delivery-mode-header">
                       <div class="delivery-mode-icon">
@@ -371,11 +369,8 @@ import Swal from 'sweetalert2';
                     </div>
                     <div class="delivery-mode-body">
                       <span class="delivery-mode-title">Recoger en tienda</span>
-                      <span class="delivery-mode-sub" *ngIf="puedeElegirDomicilio()">
-                        Gratis ($ 0 envío) · {{ tiendaInfo().direccion }}, {{ tiendaInfo().ciudad }}
-                      </span>
-                      <span class="delivery-mode-locked" *ngIf="!puedeElegirDomicilio()">
-                        Compra mínima {{ formatPrice(compraMinimaDomicilio()) }} · Te faltan {{ formatPrice(faltanteParaDomicilio()) }}
+                      <span class="delivery-mode-sub">
+                        Sin compra mínima · {{ tiendaInfo().direccion }}, {{ tiendaInfo().ciudad }}
                       </span>
                     </div>
                   </button>
@@ -664,11 +659,8 @@ export class PagoComponent implements OnInit, OnDestroy {
     this.pedidoSvc.obtenerReglasEnvio().pipe(takeUntil(this.destroy$)).subscribe({
       next: (res) => {
         const data = res?.data ?? res;
-        const minimo = typeof data?.compra_minima_general === 'number'
-          ? data.compra_minima_general
-          : data?.compra_minima_domicilio;
-        if (typeof minimo === 'number') {
-          this.compraMinimaDomicilio.set(minimo);
+        if (typeof data?.compra_minima_domicilio === 'number') {
+          this.compraMinimaDomicilio.set(data.compra_minima_domicilio);
         }
         if (typeof data?.costo_envio === 'number') {
           this.costoEnvioConfig.set(data.costo_envio);
@@ -828,21 +820,13 @@ export class PagoComponent implements OnInit, OnDestroy {
     if (this.procesando()) return;
     this.errorEnvio.set(null);
 
-    // 0. Validar compra mínima unificada ($25.000 COP) para domicilio y recogida en tienda
-    if (!this.puedeElegirDomicilio()) {
-      const msg = `La compra mínima es de ${this.formatPrice(this.compraMinimaDomicilio())} (tanto para envío a domicilio como para recogida en tienda). Te faltan ${this.formatPrice(this.faltanteParaDomicilio())}.`;
-      this.errorEnvio.set(msg);
-      Swal.fire({
-        title: 'Compra mínima requerida',
-        text: msg,
-        icon: 'warning',
-        confirmButtonColor: '#16a34a'
-      });
-      return;
-    }
-
     // 1. Validar datos de envío (solo obligatorios para domicilio)
     if (this.tipoEntrega() === 'domicilio') {
+      if (!this.puedeElegirDomicilio()) {
+        this.tipoEntrega.set('recogida_tienda');
+        this.errorEnvio.set(`El envío a domicilio requiere compras desde ${this.formatPrice(this.compraMinimaDomicilio())}. Seleccionamos recogida en tienda ($ 0, sin monto mínimo).`);
+        return;
+      }
       if (!this.datosEnvioForm.direccion || !this.datosEnvioForm.direccion.trim()) {
         this.editandoEnvio.set(true);
         this.errorEnvio.set('Por favor ingresa la dirección de entrega.');

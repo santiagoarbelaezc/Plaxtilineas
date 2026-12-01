@@ -30,7 +30,8 @@ final class AdminActualizarEstadoPedidoAction
         ?string $transportadora = null,
         bool $solicitudCliente = false,
         ?string $evidenciaEnvioUrl = null,
-        ?string $evidenciaEntregaUrl = null
+        ?string $evidenciaEntregaUrl = null,
+        ?string $facturaElectronicaUrl = null
     ): array {
         $estadosValidos = ['pendiente', 'pagado', 'confirmado', 'en_preparacion', 'en_camino', 'entregado', 'cancelado'];
 
@@ -45,6 +46,7 @@ final class AdminActualizarEstadoPedidoAction
         $transportadoraFinal = null;
         $evidenciaFinal = null;
         $evidenciaEntregaFinal = null;
+        $facturaFinal = null;
 
         /** @var Pedido $pedido */
         $pedido = DB::transaction(function () use (
@@ -55,13 +57,15 @@ final class AdminActualizarEstadoPedidoAction
             $solicitudCliente,
             $evidenciaEnvioUrl,
             $evidenciaEntregaUrl,
+            $facturaElectronicaUrl,
             $estadosPagados,
             &$estadoAnterior,
             &$estadoFinal,
             &$guiaFinal,
             &$transportadoraFinal,
             &$evidenciaFinal,
-            &$evidenciaEntregaFinal
+            &$evidenciaEntregaFinal,
+            &$facturaFinal
         ) {
             /** @var Pedido|null $pedidoLocked */
             $pedidoLocked = Pedido::with('usuario')->where('id', $pedidoId)->lockForUpdate()->first();
@@ -97,9 +101,31 @@ final class AdminActualizarEstadoPedidoAction
                 }
             }
 
+            $guiaFinal = $guiaNumero ?? $pedidoLocked->guia_numero;
+            $transportadoraFinal = $transportadora ?? $pedidoLocked->transportadora;
+            $evidenciaFinal = $evidenciaEnvioUrl ?? $pedidoLocked->evidencia_envio_url;
             $evidenciaEntregaFinal = $evidenciaEntregaUrl ?? $pedidoLocked->evidencia_entrega_url;
-            if ($estadoFinal === 'entregado' && empty($evidenciaEntregaFinal)) {
-                throw new BadRequestHttpException('Para marcar un pedido como entregado debes adjuntar una foto de evidencia de la entrega.');
+            $facturaFinal = $facturaElectronicaUrl ?? $pedidoLocked->factura_electronica_url;
+
+            if ($estadoFinal === 'en_camino' && ! $esRecogidaTienda) {
+                if (empty($transportadoraFinal) || empty($guiaFinal)) {
+                    throw new BadRequestHttpException('Para despachar el pedido a domicilio debes asignar la transportadora y el número de guía.');
+                }
+                if (empty($evidenciaFinal)) {
+                    throw new BadRequestHttpException('Para despachar el pedido a domicilio debes adjuntar la evidencia fotográfica del envío.');
+                }
+                if (empty($facturaFinal)) {
+                    throw new BadRequestHttpException('Para despachar el pedido debes adjuntar la factura electrónica para el cliente.');
+                }
+            }
+
+            if ($estadoFinal === 'entregado') {
+                if (empty($evidenciaEntregaFinal)) {
+                    throw new BadRequestHttpException('Para marcar un pedido como entregado debes adjuntar una foto de evidencia de la entrega.');
+                }
+                if (empty($facturaFinal)) {
+                    throw new BadRequestHttpException('Para marcar un pedido como entregado debes adjuntar la factura electrónica para el cliente.');
+                }
             }
 
             // Si se cancela el pedido y no estaba cancelado previamente, liberar y devolver el stock al catálogo
@@ -107,9 +133,6 @@ final class AdminActualizarEstadoPedidoAction
                 $this->liberarStockReservaAction->execute($pedidoLocked, $eraPagado);
             }
 
-            $guiaFinal = $guiaNumero ?? $pedidoLocked->guia_numero;
-            $transportadoraFinal = $transportadora ?? $pedidoLocked->transportadora;
-            $evidenciaFinal = $evidenciaEnvioUrl ?? $pedidoLocked->evidencia_envio_url;
             $fechaEnvio = $pedidoLocked->fecha_envio;
             $fechaEntrega = $pedidoLocked->fecha_entrega;
 
@@ -127,6 +150,7 @@ final class AdminActualizarEstadoPedidoAction
                 'transportadora' => $transportadoraFinal,
                 'evidencia_envio_url' => $evidenciaFinal,
                 'evidencia_entrega_url' => $evidenciaEntregaFinal,
+                'factura_electronica_url' => $facturaFinal,
                 'fecha_envio' => $fechaEnvio,
                 'fecha_entrega' => $fechaEntrega,
             ]);
@@ -147,7 +171,8 @@ final class AdminActualizarEstadoPedidoAction
                         $guiaFinal,
                         $transportadoraFinal,
                         $evidenciaFinal,
-                        $evidenciaEntregaFinal
+                        $evidenciaEntregaFinal,
+                        $facturaFinal
                     )
                 );
             }
@@ -163,7 +188,9 @@ final class AdminActualizarEstadoPedidoAction
             'codigo_pedido' => $pedido->codigo_pedido,
             'estado_anterior' => $estadoAnterior,
             'estado_nuevo' => $estadoFinal,
+            'evidencia_envio_url' => $evidenciaFinal,
             'evidencia_entrega_url' => $evidenciaEntregaFinal,
+            'factura_electronica_url' => $facturaFinal,
             'fecha_entrega' => $pedido->fecha_entrega?->toIso8601String(),
         ];
     }

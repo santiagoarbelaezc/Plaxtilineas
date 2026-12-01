@@ -588,8 +588,8 @@
               </div>
             </div>
 
-            <!-- Bloque 3 (Ancho completo): Transportadora, Guía y Evidencia de Despacho / Entrega -->
-            <div class="nested-dash-card info-card logistics-wide-card" *ngIf="pedido.transportadora || pedido.guia_numero || pedido.evidencia_envio_url || pedido.evidencia_entrega_url">
+            <!-- Bloque 3 (Ancho completo): Transportadora, Guía, Evidencias y Factura Electrónica -->
+            <div class="nested-dash-card info-card logistics-wide-card" *ngIf="pedido.transportadora || pedido.guia_numero || pedido.evidencia_envio_url || pedido.evidencia_entrega_url || pedido.factura_electronica_url">
               <div class="nested-card-top-header">
                 <div class="nested-icon-badge">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -600,12 +600,12 @@
                   </svg>
                 </div>
                 <div class="nested-header-titles">
-                  <h4 class="nested-main-title">Transportadora, Guía &amp; Evidencias</h4>
-                  <p class="nested-sub-title">Información verificada del despacho y entrega de tu paquete</p>
+                  <h4 class="nested-main-title">Transportadora, Evidencias &amp; Factura Electrónica</h4>
+                  <p class="nested-sub-title">Información verificada del despacho, entrega y soporte fiscal de tu pedido</p>
                 </div>
               </div>
 
-              <div class="logistics-wide-grid" [class.has-evidence]="!!pedido.evidencia_envio_url || !!pedido.evidencia_entrega_url">
+              <div class="logistics-wide-grid" [class.has-evidence]="!!pedido.evidencia_envio_url || !!pedido.evidencia_entrega_url || !!pedido.factura_electronica_url">
                 <div class="logistics-meta-col client-kv-stack">
                   <div class="carrier-badge" *ngIf="pedido.transportadora">
                     <span class="carrier-name">{{ pedido.transportadora }}</span>
@@ -616,7 +616,34 @@
                   </div>
                 </div>
 
-                <div class="client-kv-stack" *ngIf="pedido.evidencia_envio_url || pedido.evidencia_entrega_url">
+                <div class="client-kv-stack" *ngIf="pedido.evidencia_envio_url || pedido.evidencia_entrega_url || pedido.factura_electronica_url">
+                  <div class="client-evidence-box" *ngIf="pedido.factura_electronica_url" style="border-color: #bfdbfe; background: #eff6ff;">
+                    <div style="width: 56px; height: 56px; border-radius: 10px; background: #dbeafe; color: #2563eb; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="16" y1="13" x2="8" y2="13"></line>
+                        <line x1="16" y1="17" x2="8" y2="17"></line>
+                      </svg>
+                    </div>
+                    <div class="client-evidence-info">
+                      <span class="client-evidence-title" style="color: #1e3a8a;">Factura Electrónica</span>
+                      <span class="client-evidence-sub" style="color: #1d4ed8;">Documento fiscal emitido para tu compra</span>
+                      <a
+                        [href]="pedido.factura_electronica_url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="client-evidence-btn"
+                        style="background: #2563eb; color: #ffffff;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                          <polyline points="7 10 12 15 17 10"></polyline>
+                          <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span>Descargar Factura</span>
+                      </a>
+                    </div>
+                  </div>
                   <div class="client-evidence-box" *ngIf="pedido.evidencia_envio_url">
                     <a [href]="pedido.evidencia_envio_url" target="_blank" rel="noopener noreferrer" class="client-evidence-thumb-link">
                       <img

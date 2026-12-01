@@ -120,7 +120,7 @@
             </button>
           </div>
 
-          <!-- Indicativo de regla de compra mínima ($25.000) para envío o recogida en tienda -->
+          <!-- Indicativo de regla de envío a domicilio ($25.000) / recogida gratis en tienda sin mínimo -->
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #f0fdf4; border: 1.5px solid #bbf7d0; border-left: 4px solid #379045; border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;">
             <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
               <span style="width: 34px; height: 34px; border-radius: 10px; background: #ffffff; border: 1px solid #bbf7d0; color: #2c7337; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -132,9 +132,9 @@
                 </svg>
               </span>
               <div style="font-size: 0.84rem; color: #14532d; line-height: 1.4;">
-                <strong style="color: #09090b;">Compra mínima desde $ 25.000 COP</strong>
+                <strong style="color: #09090b;">Envíos a domicilio desde $ 25.000 COP</strong>
                 <span style="display: block; font-size: 0.78rem; color: #166534;">
-                  {{ subtotal() >= 25000 ? 'Tu carrito ya cumple el mínimo para envío a domicilio ($ 10.000) o recogida gratis ($ 0) en tienda.' : 'Te faltan ' + formatearPrecio(25000 - subtotal()) + ' para completar la compra mínima (aplica para envío a domicilio y recogida en tienda).' }}
+                  {{ subtotal() >= 25000 ? 'Tu carrito ya califica para envío a domicilio ($ 10.000) o recogida gratis ($ 0) en tienda.' : 'Te faltan ' + formatearPrecio(25000 - subtotal()) + ' para envío a domicilio, o recoge gratis ($ 0) en nuestra sede sin monto mínimo.' }}
                 </span>
               </div>
             </div>
@@ -313,20 +313,20 @@
               <span>{{ formatearPrecio(subtotal()) }}</span>
             </div>
             <div class="summary-row-dark">
-              <span>Envío a domicilio / Recogida en tienda</span>
+              <span>{{ subtotal() >= 25000 ? 'Envío a domicilio (opcional)' : 'Recogida en tienda' }}</span>
               <span class="summary-val-strong">
-                {{ subtotal() >= 25000 ? formatearPrecio(costoEnvio()) : 'Desde $ 25.000' }}
+                {{ subtotal() >= 25000 ? formatearPrecio(costoEnvio()) : 'Gratis ($ 0)' }}
               </span>
             </div>
             <div
               *ngIf="subtotal() > 0 && subtotal() < 25000"
-              style="font-size: 0.74rem; color: #fef08a; background: rgba(255,255,255,0.08); border: 1px solid rgba(254,240,138,0.35); border-radius: 8px; padding: 8px 10px; line-height: 1.4;">
-              Compra mínima de <strong>$ 25.000 COP</strong> para envío a domicilio y recogida en tienda. Te faltan <strong>{{ formatearPrecio(25000 - subtotal()) }}</strong> para continuar al pago.
+              style="font-size: 0.74rem; color: rgba(255,255,255,0.9); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 8px 10px; line-height: 1.4;">
+              Para <strong>envío a domicilio</strong> la compra mínima es <strong>$ 25.000 COP</strong> (te faltan {{ formatearPrecio(25000 - subtotal()) }}). Puedes comprar ahora cualquier valor eligiendo <strong>Recoger en tienda ($ 0)</strong>.
             </div>
             <div
               *ngIf="subtotal() >= 25000"
               style="font-size: 0.73rem; color: rgba(255,255,255,0.88); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; padding: 7px 10px; line-height: 1.38;">
-              ✓ Cumples la compra mínima de $ 25.000: puedes elegir <strong>envío a domicilio</strong> o <strong>recoger gratis ($ 0) en tienda</strong>.
+              ✓ Puedes elegir <strong>envío a domicilio</strong> o <strong>recoger gratis ($ 0) en tienda</strong> al finalizar.
             </div>
             <div class="summary-row-dark">
               <span>Impuestos (IVA)</span>
@@ -344,7 +344,7 @@
             <button
               type="button"
               (click)="iniciarCheckout()"
-              [disabled]="items().length === 0 || subtotal() < 25000"
+              [disabled]="items().length === 0"
               class="btn-checkout-prominent"
               id="cart-checkout-btn">
               <div class="checkout-btn-labels">

@@ -41,7 +41,7 @@ beforeEach(function () {
     ]);
 });
 
-test('A3: envio a domicilio y recogida en tienda con subtotal exacto de 24999 son rechazados con 422', function () {
+test('A3: domicilio con subtotal de 24999 es rechazado con 422 pero recogida en tienda acepta cualquier valor', function () {
     Sanctum::actingAs($this->cliente);
 
     $producto = Producto::factory()->create([
@@ -59,15 +59,27 @@ test('A3: envio a domicilio y recogida en tienda con subtotal exacto de 24999 so
             ['producto_id' => $producto->id, 'cantidad' => 1],
         ],
     ])->assertStatus(422)
-        ->assertJsonValidationErrors(['subtotal']);
+        ->assertJsonValidationErrors(['tipo_entrega']);
+
+    $productoBajo = Producto::factory()->create([
+        'nombre' => 'Producto Recogida 5000',
+        'precio' => 5000.00,
+        'stock' => 10,
+        'controlar_stock' => true,
+    ]);
 
     $this->postJson('/api/pedidos/draft', [
         'tipo_entrega' => 'recogida_tienda',
         'items' => [
-            ['producto_id' => $producto->id, 'cantidad' => 1],
+            ['producto_id' => $productoBajo->id, 'cantidad' => 1],
         ],
-    ])->assertStatus(422)
-        ->assertJsonValidationErrors(['subtotal']);
+    ])->assertStatus(201)
+        ->assertJson([
+            'tipo_entrega' => 'recogida_tienda',
+            'subtotal' => 5000,
+            'costo_envio' => 0,
+            'total' => 5000,
+        ]);
 });
 
 test('A5: servidor ignora costo_envio y total manipulados por el cliente', function () {
@@ -281,10 +293,11 @@ test('B5: recogida en tienda no auto-promueve a en_camino pero exige foto de evi
         'estado' => 'entregado',
     ])->assertStatus(400);
 
-    // Con foto de evidencia -> 200 entregado
+    // Con foto de evidencia y factura electrónica -> 200 entregado
     $this->putJson("/api/admin/pedidos/{$pedido->id}/estado", [
         'estado' => 'entregado',
         'evidencia_entrega_url' => 'https://res.cloudinary.com/demo/image/upload/evidencia.jpg',
+        'factura_electronica_url' => 'https://res.cloudinary.com/demo/raw/upload/factura.pdf',
     ])->assertOk()
         ->assertJson([
             'estado_nuevo' => 'entregado',

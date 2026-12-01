@@ -295,17 +295,17 @@ test('conserva pedidos pendientes que todavía tienen menos de 30 minutos', func
     ]);
 });
 
-test('endpoint reglas-envio devuelve compra minima de 25000, costo de envio y datos de tienda', function () {
+test('endpoint reglas-envio devuelve compra minima de 25000 para domicilio, 0 para recogida, costo de envio y datos de tienda', function () {
     $this->getJson('/api/pedidos/reglas-envio')
         ->assertOk()
         ->assertJson([
-            'compra_minima_general' => 25000,
             'compra_minima_domicilio' => 25000,
+            'compra_minima_recogida' => 0,
             'costo_envio' => 10000,
         ])
         ->assertJsonStructure([
-            'compra_minima_general',
             'compra_minima_domicilio',
+            'compra_minima_recogida',
             'costo_envio',
             'tienda' => ['nombre', 'direccion', 'ciudad', 'departamento', 'horario'],
         ]);
@@ -332,7 +332,7 @@ test('envio a domicilio con subtotal menor a 25000 es rechazado con 422', functi
             ['producto_id' => $producto->id, 'cantidad' => 1],
         ],
     ])->assertStatus(422)
-        ->assertJsonValidationErrors(['subtotal', 'tipo_entrega']);
+        ->assertJsonValidationErrors(['tipo_entrega']);
 });
 
 test('envio a domicilio con subtotal igual o superior a 25000 aplica envio de 10000', function () {
@@ -364,13 +364,13 @@ test('envio a domicilio con subtotal igual o superior a 25000 aplica envio de 10
         ]);
 });
 
-test('recogida en tienda con subtotal menor a 25000 es rechazada con 422', function () {
+test('recogida en tienda permite compras de cualquier valor con envio 0 y sin direccion del cliente', function () {
     Sanctum::actingAs($this->usuario);
     $captcha = generarCaptchaTest('ABCD12');
 
     $producto = Producto::factory()->create([
         'nombre' => 'Pegante Afix Mini',
-        'precio' => 24999.00,
+        'precio' => 5000.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
@@ -382,8 +382,13 @@ test('recogida en tienda con subtotal menor a 25000 es rechazada con 422', funct
         'items' => [
             ['producto_id' => $producto->id, 'cantidad' => 1],
         ],
-    ])->assertStatus(422)
-        ->assertJsonValidationErrors(['subtotal']);
+    ])->assertStatus(201)
+        ->assertJson([
+            'tipo_entrega' => 'recogida_tienda',
+            'subtotal' => 5000,
+            'costo_envio' => 0,
+            'total' => 5000,
+        ]);
 });
 
 test('recogida en tienda con subtotal igual o superior a 25000 aplica envio 0 y no exige direccion del cliente', function () {

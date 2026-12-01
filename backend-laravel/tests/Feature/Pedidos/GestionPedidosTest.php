@@ -281,6 +281,8 @@ test('admin actualiza estado de pedido y notifica al cliente con transportadora 
         'estado' => 'en_camino',
         'transportadora' => 'Servientrega',
         'guia_numero' => 'SER123456789',
+        'evidencia_envio_url' => 'https://res.cloudinary.com/demo/image/upload/v1/envio.jpg',
+        'factura_electronica_url' => 'https://res.cloudinary.com/demo/raw/upload/v1/factura.pdf',
     ]);
 
     $response->assertOk()
@@ -400,6 +402,7 @@ test('admin sube evidencia fotografica y al asignar transportadora y guia avanza
         'transportadora' => 'Domicilio Plaxtilineas (Armenia)',
         'guia_numero' => '98393894384928492',
         'evidencia_envio_url' => 'https://res.cloudinary.com/demo/image/upload/v1/plaxtilineas/evidencias_envio/foto_guia.jpg',
+        'factura_electronica_url' => 'https://res.cloudinary.com/demo/raw/upload/v1/plaxtilineas/facturas_electronicas/factura_guia.pdf',
     ]);
 
     $updateRes->assertOk()
@@ -445,6 +448,8 @@ test('editar guia cuando ya esta en_camino envia correo de actualizacion de envi
         'estado' => EstadoPedido::EN_CAMINO,
         'transportadora' => 'Servientrega',
         'guia_numero' => '111111',
+        'evidencia_envio_url' => 'https://res.cloudinary.com/demo/image/upload/v1/envio.jpg',
+        'factura_electronica_url' => 'https://res.cloudinary.com/demo/raw/upload/v1/factura.pdf',
     ]);
 
     $this->putJson("/api/admin/pedidos/{$pedido->id}/estado", [
@@ -498,6 +503,8 @@ test('admin sube evidencia fotografica de entrega y marca pedido en_camino como 
         'estado' => EstadoPedido::EN_CAMINO,
         'transportadora' => 'Domicilio Plaxtilineas (Armenia)',
         'guia_numero' => '98393894384928492',
+        'evidencia_envio_url' => 'https://res.cloudinary.com/demo/image/upload/v1/envio.jpg',
+        'factura_electronica_url' => 'https://res.cloudinary.com/demo/raw/upload/v1/factura.pdf',
     ]);
 
     $png1x1 = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');

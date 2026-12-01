@@ -50,6 +50,7 @@ export interface Pedido {
   fecha_entrega?: string | null;
   evidencia_envio_url?: string | null;
   evidencia_entrega_url?: string | null;
+  factura_electronica_url?: string | null;
   detalles: PedidoDetalle[];
   total_items: number;
   // Admin / Cliente fields

@@ -163,11 +163,11 @@ class PedidoController extends Controller
      */
     public function reglasEnvio(): JsonResponse
     {
-        $compraMinima = (float) config('business.compra_minima_cop', config('business.envio_compra_minima_cop', 25000));
+        $compraMinimaDomicilio = (float) config('business.envio_compra_minima_cop', 25000);
 
         return ApiResponse::success([
-            'compra_minima_general' => $compraMinima,
-            'compra_minima_domicilio' => $compraMinima,
+            'compra_minima_domicilio' => $compraMinimaDomicilio,
+            'compra_minima_recogida' => 0.0,
             'costo_envio' => (float) config('business.costo_envio_cop', 10000),
             'tienda' => config('business.tienda', [
                 'nombre' => 'Plaxtilineas — Sede Principal',
@@ -232,6 +232,7 @@ class PedidoController extends Controller
                 'fecha_entrega' => $p->fecha_entrega?->toIso8601String(),
                 'evidencia_envio_url' => $p->evidencia_envio_url,
                 'evidencia_entrega_url' => $p->evidencia_entrega_url,
+                'factura_electronica_url' => $p->factura_electronica_url,
                 'cliente_nombre' => $p->nombre_cliente ?: $user->nombre,
                 'cliente_correo' => $p->email_cliente ?: $user->correo,
                 'cliente_tipo_documento' => $user->tipo_documento,
@@ -356,6 +357,7 @@ class PedidoController extends Controller
                 'fecha_entrega' => $p->fecha_entrega?->toIso8601String(),
                 'evidencia_envio_url' => $p->evidencia_envio_url,
                 'evidencia_entrega_url' => $p->evidencia_entrega_url,
+                'factura_electronica_url' => $p->factura_electronica_url,
                 'cliente_nombre' => $p->nombre_cliente ?: $p->usuario?->nombre,
                 'cliente_correo' => $p->email_cliente ?: $p->usuario?->correo,
                 'cliente_tipo_documento' => $p->usuario?->tipo_documento,
@@ -407,6 +409,7 @@ class PedidoController extends Controller
         $transportadora = $request->input('transportadora') ? (string) $request->input('transportadora') : null;
         $evidenciaEnvioUrl = $request->input('evidencia_envio_url') ? (string) $request->input('evidencia_envio_url') : null;
         $evidenciaEntregaUrl = $request->input('evidencia_entrega_url') ? (string) $request->input('evidencia_entrega_url') : null;
+        $facturaElectronicaUrl = $request->input('factura_electronica_url') ? (string) $request->input('factura_electronica_url') : null;
         $solicitudCliente = (bool) $request->input('solicitud_cliente', false);
 
         /** @var Pedido|null $pedidoAntes */
@@ -421,7 +424,8 @@ class PedidoController extends Controller
             $transportadora,
             $solicitudCliente,
             $evidenciaEnvioUrl,
-            $evidenciaEntregaUrl
+            $evidenciaEntregaUrl,
+            $facturaElectronicaUrl
         );
 
         $this->auditService->registrarOperacion(
@@ -539,6 +543,52 @@ class PedidoController extends Controller
         return ApiResponse::success([
             'mensaje' => 'Evidencia de entrega cargada correctamente.',
             'evidencia_entrega_url' => $uploaded['url'],
+        ]);
+    }
+
+    /**
+     * POST /api/admin/pedidos/{id}/factura-electronica
+     * Admin: sube la factura electrónica (PDF o imagen) a Cloudinary y la asocia al pedido.
+     */
+    public function adminSubirFacturaElectronica(int $id, Request $request): JsonResponse
+    {
+        $request->validate([
+            'factura' => ['required', 'file', 'mimes:pdf,jpeg,jpg,png,webp', 'max:10240'],
+        ]);
+
+        /** @var Pedido|null $pedido */
+        $pedido = Pedido::find($id);
+        if (! $pedido) {
+            return ApiResponse::error('Pedido no encontrado.', 404);
+        }
+
+        $file = $request->file('factura');
+        if (! $file) {
+            return ApiResponse::error('Debes adjuntar el archivo de la factura electrónica.', 422);
+        }
+
+        $uploaded = $this->mediaStorage->upload($file, 'plaxtilineas/facturas_electronicas');
+        $urlAnterior = $pedido->factura_electronica_url;
+
+        $pedido->update([
+            'factura_electronica_url' => $uploaded['url'],
+        ]);
+
+        $this->auditService->registrarOperacion(
+            modulo: 'PEDIDOS',
+            accion: 'SUBIR_FACTURA_ELECTRONICA',
+            descripcion: "Subió la factura electrónica para el pedido {$pedido->codigo_pedido}",
+            entidadTipo: 'Pedido',
+            entidadId: $pedido->codigo_pedido,
+            datosAnteriores: ['factura_electronica_url' => $urlAnterior],
+            datosNuevos: ['factura_electronica_url' => $uploaded['url']],
+            admin: $request->user(),
+            request: $request
+        );
+
+        return ApiResponse::success([
+            'mensaje' => 'Factura electrónica cargada correctamente.',
+            'factura_electronica_url' => $uploaded['url'],
         ]);
     }
 
