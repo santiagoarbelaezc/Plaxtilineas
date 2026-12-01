@@ -543,17 +543,19 @@
             <span class="material-symbols-rounded">verified</span>
           </button>
 
-          <div style="margin-top: 14px; text-align: center;">
+          <div class="resend-code-wrap">
             <p *ngIf="resendFeedbackMsg"
-               [style.color]="resendFeedbackType === 'success' ? '#15803d' : '#b91c1c'"
-               style="font-size: 0.8rem; margin: 0 0 8px 0; font-weight: 600;">
+               class="resend-feedback-msg"
+               [class.is-success]="resendFeedbackType === 'success'"
+               [class.is-error]="resendFeedbackType === 'error'">
               {{ resendFeedbackMsg }}
             </p>
             <button type="button"
                     (click)="resendVerificationCode()"
                     [disabled]="isResendingCode || resendCooldown > 0"
-                    style="background: transparent; border: 1px solid #d4d4d8; border-radius: 8px; padding: 8px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer; color: #18181b;"
-                    [style.opacity]="(isResendingCode || resendCooldown > 0) ? '0.6' : '1'">
+                    class="btn-resend-code"
+                    [class.is-inactive]="isResendingCode || resendCooldown > 0">
+              <span class="material-symbols-rounded resend-icon">{{ resendCooldown > 0 ? 'schedule' : 'refresh' }}</span>
               <ng-container *ngIf="isResendingCode">Reenviando código...</ng-container>
               <ng-container *ngIf="!isResendingCode && resendCooldown > 0">
                 Reenviar código en {{ formatResendCooldown(resendCooldown) }}
