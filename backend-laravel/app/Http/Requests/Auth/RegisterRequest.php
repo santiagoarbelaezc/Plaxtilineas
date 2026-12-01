@@ -18,30 +18,24 @@ class RegisterRequest extends FormRequest
      */
     public function rules(): array
     {
-        $rules = [
+        return [
             'nombre' => ['required', 'string', 'max:100'],
+            'apellidos' => ['required', 'string', 'max:100'],
+            'tipo_documento' => ['required', 'string', 'in:CC,NIT'],
+            'numero_documento' => ['required', 'string', 'max:30', 'regex:/^[0-9]{5,15}(-[0-9])?$/'],
+            'edad' => ['required', 'integer', 'min:0', 'max:120'],
+            'direccion' => ['required', 'string', 'max:255'],
+            'ciudad' => ['required', 'string', 'max:100'],
+            'telefono' => ['required', 'string', 'max:50'],
             'correo' => ['required', 'string', 'email', 'max:150'],
             'password' => ['required', 'string', 'min:6'],
-            'rol' => ['nullable', 'string', 'in:cliente,admin'],
+            'rol' => ['nullable', 'string', 'in:cliente'],
             'captcha_id' => ['nullable', 'string'],
             'captchaId' => ['nullable', 'string'],
             'captcha_code' => ['nullable', 'string'],
             'captchaCode' => ['nullable', 'string'],
             'captcha_respuesta' => ['nullable', 'string'],
         ];
-
-        $rol = $this->input('rol', 'cliente');
-        if ($rol === 'cliente') {
-            $rules['apellidos'] = ['required', 'string', 'max:100'];
-            $rules['tipo_documento'] = ['required', 'string', 'in:CC,NIT'];
-            $rules['numero_documento'] = ['required', 'string', 'max:30', 'regex:/^[0-9]{5,15}(-[0-9])?$/'];
-            $rules['edad'] = ['required', 'integer', 'min:0', 'max:120'];
-            $rules['direccion'] = ['required', 'string', 'max:255'];
-            $rules['ciudad'] = ['required', 'string', 'max:100'];
-            $rules['telefono'] = ['required', 'string', 'max:50'];
-        }
-
-        return $rules;
     }
 
     public function getCaptchaId(): ?string

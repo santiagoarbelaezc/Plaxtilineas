@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Enums\EstadoPedido;
+use App\Models\Pedido;
 use App\Models\Usuario;
 use Laravel\Sanctum\Sanctum;
 
@@ -197,4 +199,101 @@ test('actualizar perfil requiere autenticacion', function () {
         'ciudad' => 'Armenia',
         'telefono' => '3001234567',
     ])->assertStatus(401);
+});
+
+test('no permite eliminar cuenta si el cliente tiene pedidos con pago confirmado o en proceso', function () {
+    foreach ([EstadoPedido::PAGADO, EstadoPedido::CONFIRMADO, EstadoPedido::EN_PREPARACION, EstadoPedido::EN_CAMINO] as $idx => $estado) {
+        $usuario = Usuario::factory()->cliente()->create();
+        Pedido::query()->create([
+            'usuario_id' => $usuario->id,
+            'codigo_pedido' => 'PLX-ACTIVO-'.$idx,
+            'subtotal' => 40000,
+            'iva' => 0,
+            'costo_envio' => 10000,
+            'total' => 50000,
+            'estado' => $estado,
+            'direccion_envio' => 'Cra 19 # 19-35',
+            'wompi_pagado_at' => now()->subDay(),
+        ]);
+
+        Sanctum::actingAs($usuario, ['role:cliente']);
+
+        $this->deleteJson('/api/auth/cuenta')
+            ->assertStatus(409)
+            ->assertJsonStructure(['error']);
+
+        expect(Usuario::query()->find($usuario->id))->not->toBeNull();
+    }
+});
+
+test('no permite eliminar cuenta si el cliente tiene un pedido entregado hace 15 dias o menos', function () {
+    $usuario = Usuario::factory()->cliente()->create();
+    Pedido::query()->create([
+        'usuario_id' => $usuario->id,
+        'codigo_pedido' => 'PLX-ENT-RECIENTE',
+        'subtotal' => 40000,
+        'iva' => 0,
+        'costo_envio' => 10000,
+        'total' => 50000,
+        'estado' => EstadoPedido::ENTREGADO,
+        'direccion_envio' => 'Cra 19 # 19-35',
+        'wompi_pagado_at' => now()->subDays(10),
+        'fecha_entrega' => now()->subDays(5),
+    ]);
+
+    Sanctum::actingAs($usuario, ['role:cliente']);
+
+    $this->deleteJson('/api/auth/cuenta')
+        ->assertStatus(409)
+        ->assertJsonPath('error', fn (string $msg) => str_contains($msg, '15 días'));
+
+    expect(Usuario::query()->find($usuario->id))->not->toBeNull();
+});
+
+test('permite eliminar cuenta si el cliente solo tiene pedidos sin pagar, pendientes o cancelados', function () {
+    $usuario = Usuario::factory()->cliente()->create();
+    foreach ([EstadoPedido::DRAFT, EstadoPedido::PENDIENTE_PAGO, EstadoPedido::PENDIENTE, EstadoPedido::CANCELADO] as $idx => $estado) {
+        Pedido::query()->create([
+            'usuario_id' => $usuario->id,
+            'codigo_pedido' => 'PLX-NOPAGO-'.$idx,
+            'subtotal' => 30000,
+            'iva' => 0,
+            'costo_envio' => 10000,
+            'total' => 40000,
+            'estado' => $estado,
+            'direccion_envio' => 'Cra 19 # 19-35',
+        ]);
+    }
+
+    Sanctum::actingAs($usuario, ['role:cliente']);
+
+    $this->deleteJson('/api/auth/cuenta')
+        ->assertOk()
+        ->assertJson(['mensaje' => 'Cuenta eliminada exitosamente']);
+
+    expect(Usuario::query()->find($usuario->id))->toBeNull();
+});
+
+test('permite eliminar cuenta si el cliente tiene pedidos entregados hace mas de 15 dias', function () {
+    $usuario = Usuario::factory()->cliente()->create();
+    Pedido::query()->create([
+        'usuario_id' => $usuario->id,
+        'codigo_pedido' => 'PLX-ENT-ANTIGUO',
+        'subtotal' => 40000,
+        'iva' => 0,
+        'costo_envio' => 10000,
+        'total' => 50000,
+        'estado' => EstadoPedido::ENTREGADO,
+        'direccion_envio' => 'Cra 19 # 19-35',
+        'wompi_pagado_at' => now()->subDays(20),
+        'fecha_entrega' => now()->subDays(16),
+    ]);
+
+    Sanctum::actingAs($usuario, ['role:cliente']);
+
+    $this->deleteJson('/api/auth/cuenta')
+        ->assertOk()
+        ->assertJson(['mensaje' => 'Cuenta eliminada exitosamente']);
+
+    expect(Usuario::query()->find($usuario->id))->toBeNull();
 });

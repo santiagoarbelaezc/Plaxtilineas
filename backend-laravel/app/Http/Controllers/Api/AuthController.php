@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Contracts\GoogleAuthClientInterface;
+use App\Enums\EstadoPedido;
 use App\Enums\RolUsuario;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ActualizarPasswordConCodigoRequest;
@@ -17,6 +18,7 @@ use App\Http\Requests\Auth\RegisterRequest;
 use App\Mail\CodigoCambioPasswordMailable;
 use App\Mail\PasswordTemporalMailable;
 use App\Mail\VerificacionEmailMailable;
+use App\Models\Pedido;
 use App\Models\Usuario;
 use App\Services\AdminAuditService;
 use App\Services\CaptchaService;
@@ -29,6 +31,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\NewAccessToken;
 use Throwable;
 
 class AuthController extends Controller
@@ -79,8 +82,9 @@ class AuthController extends Controller
             return ApiResponse::error('Debes confirmar tu correo electrónico antes de iniciar sesión. Por favor, revisa tu bandeja de entrada.', 403);
         }
 
-        $newAccessToken = $usuario->createToken('auth-token');
-        $token = $newAccessToken->plainTextToken;
+        $sessionToken = $this->createSessionToken($usuario);
+        $newAccessToken = $sessionToken['access_token'];
+        $token = $sessionToken['plain_text_token'];
 
         if ($usuario->isAdmin()) {
             $this->auditService->iniciarSesion($usuario, (int) $newAccessToken->accessToken->id, $request);
@@ -89,6 +93,8 @@ class AuthController extends Controller
         return ApiResponse::success([
             'mensaje' => 'Login exitoso',
             'token' => $token,
+            'expira_en' => $sessionToken['expira_en'],
+            'expira_en_segundos' => $sessionToken['expira_en_segundos'],
             'requiere_cambio_password' => $usuario->requiere_cambio_password,
             'usuario' => [
                 'id' => $usuario->id,
@@ -143,7 +149,7 @@ class AuthController extends Controller
             'telefono' => $request->input('telefono'),
             'correo' => $correo,
             'password' => Hash::make((string) $request->input('password')),
-            'rol' => (string) $request->input('rol', RolUsuario::CLIENTE->value),
+            'rol' => RolUsuario::CLIENTE->value,
             'email_verificado' => false,
             'token_verificacion' => $tokenVerificacion,
             'token_expira_en' => $tokenExpiraEn,
@@ -155,11 +161,9 @@ class AuthController extends Controller
             Log::error('Error enviando correo de verificación', ['correo' => $correo, 'exception' => $e->getMessage()]);
         }
 
-        $token = $usuario->createToken('auth-token')->plainTextToken;
-
         return ApiResponse::success([
             'mensaje' => 'Registro exitoso. Se ha enviado un código de confirmación a tu correo.',
-            'token' => $token,
+            'token' => null,
             'usuario' => [
                 'id' => $usuario->id,
                 'correo' => $usuario->correo,
@@ -203,8 +207,9 @@ class AuthController extends Controller
             ]);
         }
 
-        $newAccessToken = $usuario->createToken('auth-token');
-        $token = $newAccessToken->plainTextToken;
+        $sessionToken = $this->createSessionToken($usuario);
+        $newAccessToken = $sessionToken['access_token'];
+        $token = $sessionToken['plain_text_token'];
 
         if ($usuario->isAdmin()) {
             $this->auditService->iniciarSesion($usuario, (int) $newAccessToken->accessToken->id, $request);
@@ -213,6 +218,8 @@ class AuthController extends Controller
         return ApiResponse::success([
             'mensaje' => 'Login con Google exitoso',
             'token' => $token,
+            'expira_en' => $sessionToken['expira_en'],
+            'expira_en_segundos' => $sessionToken['expira_en_segundos'],
             'requiere_cambio_password' => $usuario->requiere_cambio_password,
             'usuario' => [
                 'id' => $usuario->id,
@@ -259,6 +266,9 @@ class AuthController extends Controller
             'requiere_cambio_password' => true,
         ]);
 
+        // Revocar todas las sesiones activas al emitir una contraseña temporal por seguridad
+        $usuario->tokens()->delete();
+
         try {
             $nombreCompleto = trim(($usuario->nombre ?? '').' '.($usuario->apellidos ?? ''));
             Mail::to($usuario->correo)->send(new PasswordTemporalMailable($nombreCompleto, $tempPassword));
@@ -289,6 +299,8 @@ class AuthController extends Controller
             'password' => Hash::make($nuevaPassword),
             'requiere_cambio_password' => false,
         ]);
+
+        $this->revokeOtherTokens($usuario);
 
         return ApiResponse::success([
             'mensaje' => 'Tu contraseña ha sido actualizada exitosamente.',
@@ -482,6 +494,8 @@ class AuthController extends Controller
             'password_cambios_historial' => $historialReciente,
         ]);
 
+        $this->revokeOtherTokens($usuario);
+
         Cache::forget($otpKey);
         Cache::forget("password_otp_cooldown:{$usuario->id}");
 
@@ -609,16 +623,11 @@ class AuthController extends Controller
         }
 
         if ($usuario->email_verificado) {
-            $token = $usuario->createToken('auth-token')->plainTextToken;
-
-            return ApiResponse::success([
-                'mensaje' => 'El correo ya ha sido verificado previamente.',
-                'token' => $token,
-                'usuario' => $this->usuarioResponse($usuario),
-            ]);
+            return ApiResponse::error('El correo electrónico ya fue verificado previamente. Por favor inicia sesión con tu contraseña.', 400);
         }
 
-        if ($usuario->token_verificacion !== $token) {
+        $expectedToken = (string) ($usuario->token_verificacion ?? '');
+        if ($expectedToken === '' || ! hash_equals($expectedToken, $token)) {
             return ApiResponse::error('Código de verificación inválido.', 400);
         }
 
@@ -632,13 +641,77 @@ class AuthController extends Controller
             'token_expira_en' => null,
         ]);
 
-        $token = $usuario->createToken('auth-token')->plainTextToken;
+        $sessionToken = $this->createSessionToken($usuario);
 
         return ApiResponse::success([
             'mensaje' => 'Correo electrónico verificado exitosamente. Ya puedes iniciar sesión.',
-            'token' => $token,
+            'token' => $sessionToken['plain_text_token'],
+            'expira_en' => $sessionToken['expira_en'],
+            'expira_en_segundos' => $sessionToken['expira_en_segundos'],
             'usuario' => $this->usuarioResponse($usuario),
         ]);
+    }
+
+    /**
+     * Emite un token de sesión con expiración y permisos (abilities) diferenciados por rol:
+     * - Usuario normal (cliente): 8 horas (480 minutos por defecto), scope ['role:cliente'].
+     * - Administrador (admin): conserva el tiempo actual (1440 minutos / 24 horas por defecto),
+     *   scope ['role:admin'], revocando tokens anteriores para impedir sesiones admin concurrentes/huérfanas.
+     *
+     * @return array{
+     *     access_token: NewAccessToken,
+     *     plain_text_token: string,
+     *     expira_en: string,
+     *     expira_en_segundos: int
+     * }
+     */
+    private function createSessionToken(Usuario $usuario): array
+    {
+        $isAdmin = $usuario->isAdmin();
+
+        if ($isAdmin) {
+            $usuario->tokens()->delete();
+        }
+
+        $minutos = $isAdmin
+            ? (int) config('sanctum.expiration', 1440)
+            : (int) config('sanctum.client_expiration', 480);
+
+        if ($minutos <= 0) {
+            $minutos = $isAdmin ? 1440 : 480;
+        }
+
+        $abilities = $isAdmin ? ['role:admin'] : ['role:cliente'];
+        $expiresAt = now()->addMinutes($minutos);
+        $newAccessToken = $usuario->createToken('auth-token', $abilities, $expiresAt);
+
+        return [
+            'access_token' => $newAccessToken,
+            'plain_text_token' => $newAccessToken->plainTextToken,
+            'expira_en' => $expiresAt->toIso8601String(),
+            'expira_en_segundos' => $minutos * 60,
+        ];
+    }
+
+    /**
+     * Revoca todas las demás sesiones activas del usuario excepto el token actual.
+     */
+    private function revokeOtherTokens(Usuario $usuario): void
+    {
+        try {
+            $currentToken = $usuario->currentAccessToken();
+            $currentTokenId = is_object($currentToken) && isset($currentToken->id)
+                ? (int) $currentToken->id
+                : null;
+
+            $query = $usuario->tokens();
+            if ($currentTokenId !== null) {
+                $query->where('id', '!=', $currentTokenId);
+            }
+            $query->delete();
+        } catch (Throwable) {
+            // Ignorar si el token actual es un TransientToken en pruebas
+        }
     }
 
     /**
@@ -750,6 +823,54 @@ class AuthController extends Controller
 
         if ($usuario->isAdmin()) {
             return ApiResponse::error('No se pueden eliminar cuentas de administrador.', 403);
+        }
+
+        $estadosPagoConfirmadoEnProceso = [
+            EstadoPedido::PAGADO->value,
+            EstadoPedido::CONFIRMADO->value,
+            EstadoPedido::EN_PREPARACION->value,
+            EstadoPedido::EN_CAMINO->value,
+        ];
+
+        $tienePedidoPagadoEnProceso = $usuario->pedidos()
+            ->where(function ($query) use ($estadosPagoConfirmadoEnProceso): void {
+                $query->whereIn('estado', $estadosPagoConfirmadoEnProceso)
+                    ->orWhere(function ($q): void {
+                        $q->whereNotNull('wompi_pagado_at')
+                            ->whereNotIn('estado', [
+                                EstadoPedido::ENTREGADO->value,
+                                EstadoPedido::CANCELADO->value,
+                            ]);
+                    });
+            })
+            ->exists();
+
+        if ($tienePedidoPagadoEnProceso) {
+            return ApiResponse::error(
+                'No puedes eliminar tu cuenta mientras tengas pedidos con pago confirmado o en proceso de entrega. Espera a que sean entregados y transcurran al menos 15 días.',
+                409
+            );
+        }
+
+        $limiteEntrega = now()->subDays(15);
+        $pedidosEntregados = $usuario->pedidos()
+            ->where('estado', EstadoPedido::ENTREGADO->value)
+            ->get();
+
+        foreach ($pedidosEntregados as $pedido) {
+            /** @var Pedido $pedido */
+            $fechaEntrega = $pedido->fecha_entrega ?? $pedido->updated_at ?? $pedido->created_at;
+            if ($fechaEntrega === null || $fechaEntrega->greaterThan($limiteEntrega)) {
+                $diasRestantes = $fechaEntrega
+                    ? max(1, (int) ceil(($fechaEntrega->copy()->addDays(15)->getTimestamp() - now()->getTimestamp()) / 86400))
+                    : 15;
+                $etiquetaDias = $diasRestantes === 1 ? '1 día' : "{$diasRestantes} días";
+
+                return ApiResponse::error(
+                    "No puedes eliminar tu cuenta porque tienes un pedido entregado recientemente. Por seguridad y garantías, debes esperar {$etiquetaDias} más (15 días desde la entrega).",
+                    409
+                );
+            }
         }
 
         // Revocar todos los tokens de Sanctum

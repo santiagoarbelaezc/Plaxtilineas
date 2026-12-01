@@ -152,7 +152,7 @@ Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:auth');
     Route::post('/google', [AuthController::class, 'googleLogin'])->middleware('throttle:auth');
     Route::post('/recuperar-password', [AuthController::class, 'recuperarPassword'])->middleware('throttle:auth');
-    Route::get('/verificar-email', [AuthController::class, 'verificarEmail']);
+    Route::get('/verificar-email', [AuthController::class, 'verificarEmail'])->middleware('throttle:auth');
 
     // Rutas protegidas
     Route::middleware('auth:sanctum')->group(function () {
@@ -251,8 +251,8 @@ Route::prefix('wompi')->group(function () {
 // ═════════════════════════════════════════════════════════════════════════════
 
 Route::prefix('pqrs')->group(function () {
-    Route::post('/', [PqrsController::class, 'crearPQR']);
-    Route::get('/consulta/{id}', [PqrsController::class, 'obtenerPQRPorId']);
+    Route::post('/', [PqrsController::class, 'crearPQR'])->middleware('throttle:auth');
+    Route::get('/consulta/{id}', [PqrsController::class, 'obtenerPQRPorId'])->middleware('throttle:api');
 
     Route::middleware(['auth:sanctum', 'admin'])->group(function () {
         Route::get('/', [PqrsController::class, 'obtenerPQRS']);
@@ -287,7 +287,7 @@ Route::post('/dashboard-assistant', [DashboardAssistantController::class, 'chat'
 // ═════════════════════════════════════════════════════════════════════════════
 
 Route::prefix('leads')->group(function () {
-    Route::post('/', [LeadsController::class, 'create']);
+    Route::post('/', [LeadsController::class, 'create'])->middleware('throttle:auth');
 
     Route::middleware(['auth:sanctum', 'admin'])->group(function () {
         Route::get('/stats', [LeadsController::class, 'getStats']);

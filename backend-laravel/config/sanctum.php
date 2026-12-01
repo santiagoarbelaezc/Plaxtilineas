@@ -54,6 +54,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Client Expiration Minutes (Usuarios normales / clientes)
+    |--------------------------------------------------------------------------
+    |
+    | Duración de la sesión activa para usuarios con rol cliente (480 min = 8 horas).
+    | Los administradores mantienen el tiempo configurado en 'expiration'.
+    |
+    */
+
+    'client_expiration' => (int) env('SANCTUM_CLIENT_TOKEN_EXPIRATION', 480),
+
+    /*
+    |--------------------------------------------------------------------------
     | Token Prefix
     |--------------------------------------------------------------------------
     |

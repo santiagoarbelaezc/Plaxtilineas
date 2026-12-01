@@ -25,8 +25,8 @@ class CrearPQRRequest extends FormRequest
             'telefono' => ['required', 'string', 'max:50'],
             'producto_relacionado' => ['nullable', 'string', 'max:150'],
             'descripcion' => ['required', 'string'],
-            'archivos' => ['nullable', 'array'],
-            'archivos.*' => ['nullable', 'file', 'max:10240'],
+            'archivos' => ['nullable', 'array', 'max:5'],
+            'archivos.*' => ['nullable', 'file', 'extensions:jpg,jpeg,png,webp,pdf,doc,docx', 'max:10240'],
         ];
     }
 

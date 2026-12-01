@@ -36,6 +36,14 @@ class EnsureUserIsAdmin
             throw new AccesoNoPermitidoException('Acceso no permitido. Se requieren permisos de administrador.');
         }
 
+        if ($user->currentAccessToken() !== null && ! $user->tokenCan('role:admin')) {
+            throw new AccesoNoPermitidoException('El token de sesión no posee privilegios de administrador.');
+        }
+
+        if (method_exists($user, 'tienePasswordTemporal') && $user->tienePasswordTemporal()) {
+            throw new AccesoNoPermitidoException('Debes cambiar tu contraseña temporal antes de acceder al panel de administración.');
+        }
+
         if (! $request->is('api/admin/auditoria*') && ! $request->is('api/admin/notificaciones-resumen')) {
             $this->auditService->actualizarActividad($user, $request);
         }

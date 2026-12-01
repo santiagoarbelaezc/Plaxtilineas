@@ -59,6 +59,7 @@ export const routes: Routes = [
   {
     path: 'admin',
     canActivate: [AuthGuard],
+    canActivateChild: [AuthGuard],
     loadComponent: () => import('./pages/dashboard/dashboard/dashboard').then(m => m.Dashboard),
     children: [
       {

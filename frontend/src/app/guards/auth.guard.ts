@@ -1,21 +1,24 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import {
   CanActivate,
+  CanActivateChild,
   ActivatedRouteSnapshot,
   RouterStateSnapshot,
   UrlTree,
   Router
 } from '@angular/router';
+import { AuthService } from '../services/auth.service';
 
 @Injectable({ providedIn: 'root' })
-export class AuthGuard implements CanActivate {
-  constructor(private router: Router) {}
+export class AuthGuard implements CanActivate, CanActivateChild {
+  private router = inject(Router);
+  private authService = inject(AuthService);
 
   canActivate(
     route: ActivatedRouteSnapshot,
     state: RouterStateSnapshot
   ): boolean | UrlTree {
-    const token = localStorage.getItem('token');
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
 
     if (!token) {
       return this.router.createUrlTree(['/login'], {
@@ -23,48 +26,27 @@ export class AuthGuard implements CanActivate {
       });
     }
 
-    // Verificar expiración decodificando el payload (sin librerías)
-    if (this.isTokenExpired(token)) {
+    if (this.authService.isTokenExpired(token)) {
       console.warn('[AuthGuard] Token expirado. Limpiando sesión...');
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      localStorage.removeItem('plaxtilineas_cart');
+      this.authService.clearSessionState();
       return this.router.createUrlTree(['/login'], {
         queryParams: { expired: 'true', returnUrl: state.url }
       });
     }
 
+    const isAdminRoute = state.url.startsWith('/admin') || route.routeConfig?.path === 'admin';
+    if (isAdminRoute && !this.authService.isAdmin()) {
+      console.warn('[AuthGuard] Acceso denegado a ruta de administración para rol no-admin.');
+      return this.router.createUrlTree(['/']);
+    }
+
     return true;
   }
 
-  /**
-   * Verifica si el token está expirado.
-   *
-   * - Tokens JWT (header.payload.signature): decodifica y verifica `exp`.
-   * - Tokens opacos de Laravel Sanctum (formato "id|hash"): NO tienen
-   *   expiración local. Se retorna false y el servidor valida en /auth/perfil.
-   */
-  private isTokenExpired(token: string): boolean {
-    try {
-      const parts = token.split('.');
-
-      // Token opaco (Sanctum): no es JWT → nunca lo marcamos como expirado localmente.
-      // El servidor determinará si es válido o no al llamar /auth/perfil.
-      if (parts.length !== 3) return false;
-
-      // Base64url → Base64 estándar
-      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const padded = base64.padEnd(base64.length + (4 - base64.length % 4) % 4, '=');
-      const payload = JSON.parse(atob(padded));
-
-      if (!payload.exp) return false; // Sin exp → no expira
-
-      // exp está en segundos, Date.now() en ms
-      const nowSeconds = Math.floor(Date.now() / 1000);
-      return payload.exp < nowSeconds;
-    } catch {
-      // Si el token está malformado, lo tratamos como expirado
-      return true;
-    }
+  canActivateChild(
+    childRoute: ActivatedRouteSnapshot,
+    state: RouterStateSnapshot
+  ): boolean | UrlTree {
+    return this.canActivate(childRoute, state);
   }
 }

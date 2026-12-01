@@ -8,8 +8,12 @@ import { environment } from '../../enviroments/environment';
   providedIn: 'root'
 })
 export class AuthService {
+  private static readonly CLIENT_SESSION_DURATION_MS = 8 * 60 * 60 * 1000; // 8 horas (usuarios normales)
+  private static readonly ADMIN_SESSION_DURATION_MS = 24 * 60 * 60 * 1000; // 24 horas (administradores)
+
   private http = inject(HttpClient);
   private router = inject(Router);
+  private sessionExpiryTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Estado global de autenticación
   public isLoggedIn = new BehaviorSubject<boolean>(this.hasToken());
@@ -17,6 +21,11 @@ export class AuthService {
   public isLoggingOut = new BehaviorSubject<boolean>(false);
 
   constructor() {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('plaxtilineas:session-expired', () => {
+        this.clearSessionState();
+      });
+    }
     this.checkToken();
   }
 
@@ -34,45 +43,30 @@ export class AuthService {
   }
 
   public isTokenExpired(token: string): boolean {
-    try {
-      const parts = token.split('.');
-      // Token opaco de Laravel Sanctum (formato "id|hash") no tiene exp local
-      if (parts.length !== 3) return false;
+    if (!token || token.trim() === '') return true;
+    if (typeof localStorage === 'undefined') return false;
 
-      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
-      const payload = JSON.parse(atob(padded));
+    const storedExpiresAt = localStorage.getItem('token_expires_at');
+    if (!storedExpiresAt) return false;
 
-      if (!payload.exp) return false;
-      const nowSeconds = Math.floor(Date.now() / 1000);
-      return payload.exp < nowSeconds;
-    } catch {
-      return true;
-    }
-  }
+    const expiresAtMs = Number(storedExpiresAt);
+    if (Number.isNaN(expiresAtMs) || expiresAtMs <= 0) return false;
 
-  public decodeTokenPayload(token: string): any {
-    try {
-      const parts = token.split('.');
-      if (parts.length !== 3) return null;
-      let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-      while (base64.length % 4) {
-        base64 += '=';
-      }
-      return JSON.parse(decodeURIComponent(escape(atob(base64))));
-    } catch (e) {
-      return null;
-    }
+    return Date.now() >= expiresAtMs;
   }
 
   public isAdmin(): boolean {
     const user = this.currentUser.value;
     if (user && user.rol === 'admin') return true;
     if (typeof localStorage === 'undefined') return false;
-    const token = localStorage.getItem('token');
-    if (token) {
-      const payload = this.decodeTokenPayload(token);
-      if (payload && payload.rol === 'admin') return true;
+    try {
+      const cachedUserRaw = localStorage.getItem('user');
+      if (cachedUserRaw) {
+        const cachedUser = JSON.parse(cachedUserRaw);
+        return cachedUser?.rol === 'admin';
+      }
+    } catch {
+      return false;
     }
     return false;
   }
@@ -113,12 +107,15 @@ export class AuthService {
         // Ignorar JSON inválido en caché local
       }
 
-      const payload = this.decodeTokenPayload(token);
-      if (payload && !this.currentUser.value) {
-        this.currentUser.next(payload);
-      }
+      this.syncSessionExpiryTimer(this.currentUser.value);
 
       this.obtenerPerfil().subscribe({
+        next: (user) => {
+          this.syncSessionExpiryTimer(user);
+          if (user?.rol !== 'admin' && this.router.url.startsWith('/admin')) {
+            this.router.navigate(['/']);
+          }
+        },
         error: (err) => {
           // Solo cerrar sesión si el token fue rechazado (401); nunca en un 504 Gateway Timeout
           if (err?.status === 401) {
@@ -127,13 +124,7 @@ export class AuthService {
         }
       });
     } else {
-      if (token) {
-        localStorage.removeItem('token');
-      }
-      localStorage.removeItem('user');
-      localStorage.removeItem('plaxtilineas_cart');
-      this.isLoggedIn.next(false);
-      this.currentUser.next(null);
+      this.clearSessionState();
     }
   }
 
@@ -163,12 +154,10 @@ export class AuthService {
       correo, 
       password
     };
-    return this.http.post<{ token: string, usuario: any }>(`${environment.apiUrl}/auth/login`, payload).pipe(
+    return this.http.post<{ token: string, usuario: any, expira_en?: string, expira_en_segundos?: number }>(`${environment.apiUrl}/auth/login`, payload).pipe(
       tap(res => {
         if (res.token) {
-          localStorage.setItem('token', res.token);
-          this.saveUserToStorage(res.usuario);
-          this.isLoggedIn.next(true);
+          this.persistSession(res.token, res.usuario, res.expira_en, res.expira_en_segundos);
         }
       })
     );
@@ -180,12 +169,10 @@ export class AuthService {
       captchaId: captchaData?.captchaId,
       captchaCode: captchaData?.captchaCode 
     };
-    return this.http.post<{ token?: string, usuario?: any, pendiente_verificacion?: boolean }>(`${environment.apiUrl}/auth/register`, payload).pipe(
+    return this.http.post<{ token?: string, usuario?: any, pendiente_verificacion?: boolean, expira_en?: string, expira_en_segundos?: number }>(`${environment.apiUrl}/auth/register`, payload).pipe(
       tap(res => {
         if (res.token && !res.pendiente_verificacion) {
-          localStorage.setItem('token', res.token);
-          this.saveUserToStorage(res.usuario);
-          this.isLoggedIn.next(true);
+          this.persistSession(res.token, res.usuario, res.expira_en, res.expira_en_segundos);
         }
       })
     );
@@ -198,14 +185,12 @@ export class AuthService {
       params['correo'] = correoPendiente;
     }
 
-    return this.http.get<{ token: string, usuario: any }>(`${environment.apiUrl}/auth/verificar-email`, {
+    return this.http.get<{ token: string, usuario: any, expira_en?: string, expira_en_segundos?: number }>(`${environment.apiUrl}/auth/verificar-email`, {
       params
     }).pipe(
       tap(res => {
         if (res.token) {
-          localStorage.setItem('token', res.token);
-          this.saveUserToStorage(res.usuario);
-          this.isLoggedIn.next(true);
+          this.persistSession(res.token, res.usuario, res.expira_en, res.expira_en_segundos);
         }
         localStorage.removeItem('plaxtilineas_pending_verification_email');
       })
@@ -213,15 +198,96 @@ export class AuthService {
   }
 
   loginWithGoogle(credential: string): Observable<any> {
-    return this.http.post<{ token: string, usuario: any }>(`${environment.apiUrl}/auth/google`, { credential }).pipe(
+    return this.http.post<{ token: string, usuario: any, expira_en?: string, expira_en_segundos?: number }>(`${environment.apiUrl}/auth/google`, { credential }).pipe(
       tap(res => {
         if (res.token) {
-          localStorage.setItem('token', res.token);
-          this.saveUserToStorage(res.usuario);
-          this.isLoggedIn.next(true);
+          this.persistSession(res.token, res.usuario, res.expira_en, res.expira_en_segundos);
         }
       })
     );
+  }
+
+  private persistSession(token: string, usuario?: any, expiraEn?: string, expiraEnSegundos?: number): void {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem('token', token);
+    const expiresAtMs = this.resolveExpirationTimestamp(usuario, expiraEn, expiraEnSegundos);
+    localStorage.setItem('token_expires_at', String(expiresAtMs));
+    this.saveUserToStorage(usuario);
+    this.isLoggedIn.next(true);
+    this.scheduleSessionExpiry(expiresAtMs);
+  }
+
+  private resolveExpirationTimestamp(usuario?: any, expiraEn?: string, expiraEnSegundos?: number): number {
+    if (expiraEn) {
+      const parsed = Date.parse(expiraEn);
+      if (!Number.isNaN(parsed) && parsed > Date.now()) {
+        return parsed;
+      }
+    }
+    if (typeof expiraEnSegundos === 'number' && expiraEnSegundos > 0) {
+      return Date.now() + expiraEnSegundos * 1000;
+    }
+    const isAdminUser = usuario?.rol === 'admin';
+    const durationMs = isAdminUser
+      ? AuthService.ADMIN_SESSION_DURATION_MS
+      : AuthService.CLIENT_SESSION_DURATION_MS;
+    return Date.now() + durationMs;
+  }
+
+  private syncSessionExpiryTimer(user?: any): void {
+    if (typeof localStorage === 'undefined') return;
+    const rawExpiresAt = localStorage.getItem('token_expires_at');
+    let expiresAtMs = rawExpiresAt ? Number(rawExpiresAt) : NaN;
+    if (Number.isNaN(expiresAtMs) || expiresAtMs <= 0) {
+      expiresAtMs = this.resolveExpirationTimestamp(user);
+      localStorage.setItem('token_expires_at', String(expiresAtMs));
+    }
+    this.scheduleSessionExpiry(expiresAtMs);
+  }
+
+  private scheduleSessionExpiry(expiresAtMs: number): void {
+    this.clearSessionExpiryTimer();
+    const remainingMs = expiresAtMs - Date.now();
+    if (remainingMs <= 0) {
+      this.handleExpiredSession();
+      return;
+    }
+    // setTimeout admite hasta 2^31 - 1 ms (~24.8 días); tanto 8h como 24h caben holgadamente
+    this.sessionExpiryTimer = setTimeout(() => {
+      this.handleExpiredSession();
+    }, Math.min(remainingMs, 2147483647));
+  }
+
+  private clearSessionExpiryTimer(): void {
+    if (this.sessionExpiryTimer !== null) {
+      clearTimeout(this.sessionExpiryTimer);
+      this.sessionExpiryTimer = null;
+    }
+  }
+
+  public clearSessionState(): void {
+    this.clearSessionExpiryTimer();
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('token');
+      localStorage.removeItem('token_expires_at');
+      localStorage.removeItem('user');
+      localStorage.removeItem('plaxtilineas_cart');
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem('plaxtilineas_pending_cart_action');
+    }
+    this.isLoggedIn.next(false);
+    this.currentUser.next(null);
+  }
+
+  public handleExpiredSession(): void {
+    const currentUrl = this.router.url || '';
+    this.clearSessionState();
+    if (currentUrl.startsWith('/admin') || currentUrl.startsWith('/perfil')) {
+      this.router.navigate(['/login'], {
+        queryParams: { expired: 'true' }
+      });
+    }
   }
 
   logout(showAnimation = true): void {
@@ -249,16 +315,7 @@ export class AuthService {
   }
 
   private performLogout(): void {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      localStorage.removeItem('plaxtilineas_cart');
-    }
-    if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.removeItem('plaxtilineas_pending_cart_action');
-    }
-    this.isLoggedIn.next(false);
-    this.currentUser.next(null);
+    this.clearSessionState();
     this.router.navigate(['/']).finally(() => {
       this.isLoggingOut.next(false);
     });

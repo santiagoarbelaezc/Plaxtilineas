@@ -232,6 +232,10 @@ class ComponentesController extends Controller
      */
     public function uploadImage(Request $request): JsonResponse
     {
+        $request->validate([
+            'imagen' => ['required', 'file', 'extensions:jpg,jpeg,png,webp,gif,avif', 'max:5120'],
+        ]);
+
         try {
             $file = $request->file('imagen');
             if (! $file instanceof UploadedFile) {

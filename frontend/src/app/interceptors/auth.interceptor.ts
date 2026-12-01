@@ -4,10 +4,10 @@ import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 
 /**
- * Interceptor global de autenticación.
+ * Interceptor global de autenticación (Laravel Sanctum Personal Access Tokens).
  *
- * 1. Adjunta el token JWT a cada petición saliente.
- * 2. Captura errores 401 (token expirado / inválido) y cierra la sesión
+ * 1. Adjunta el Bearer token opaco de Sanctum a cada petición saliente.
+ * 2. Captura errores 401 (token expirado / revocado / inválido) y cierra la sesión
  *    de forma limpia redirigiendo al login.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
@@ -24,13 +24,17 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       if (error.status === 401) {
         console.warn('[AuthInterceptor] Token expirado o inválido. Cerrando sesión...');
 
-        // Limpiar sesión
+        // Limpiar sesión local
         localStorage.removeItem('token');
+        localStorage.removeItem('token_expires_at');
         localStorage.removeItem('user');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('plaxtilineas:session-expired'));
+        }
 
-        // Redirigir al login solo si estamos en una ruta protegida (/admin/*)
+        // Redirigir al login si estamos en una ruta protegida (/admin/* o /perfil)
         const currentUrl = router.url;
-        if (currentUrl.startsWith('/admin')) {
+        if (currentUrl.startsWith('/admin') || currentUrl.startsWith('/perfil')) {
           router.navigate(['/login'], {
             queryParams: { expired: 'true' }
           });

@@ -39,7 +39,7 @@ class PqrsController extends Controller
      */
     public function crearPQR(CrearPQRRequest $request): JsonResponse
     {
-        $ticket = 'PQR-'.date('ymd').'-'.str_pad((string) mt_rand(0, 999), 3, '0', STR_PAD_LEFT);
+        $ticket = 'PQR-'.date('ymd').'-'.str_pad((string) random_int(0, 999), 3, '0', STR_PAD_LEFT);
 
         return DB::transaction(function () use ($request, $ticket) {
             /** @var Pqr $pqr */
@@ -118,9 +118,9 @@ class PqrsController extends Controller
     }
 
     /**
-     * GET /api/pqrs/consulta/{id} (pública)
+     * GET /api/pqrs/consulta/{id} (pública con PII enmascarado; completo solo para admin autenticado)
      */
-    public function obtenerPQRPorId(string $id): JsonResponse
+    public function obtenerPQRPorId(string $id, Request $request): JsonResponse
     {
         if (trim($id) === '') {
             return ApiResponse::error('El ID o ticket es requerido', 400);
@@ -135,6 +135,9 @@ class PqrsController extends Controller
         if (! $pqr) {
             return ApiResponse::error('PQR no encontrada', 404);
         }
+
+        $authUser = $request->user('sanctum');
+        $isAdmin = $authUser !== null && method_exists($authUser, 'isAdmin') && $authUser->isAdmin();
 
         $archivosData = $pqr->archivos->map(fn ($a) => [
             'id' => $a->id,
@@ -157,8 +160,8 @@ class PqrsController extends Controller
                 'id' => $pqr->id,
                 'tipo' => $pqr->tipo->value,
                 'nombre_completo' => $pqr->nombre_completo,
-                'email' => $pqr->email,
-                'telefono' => $pqr->telefono,
+                'email' => $isAdmin ? $pqr->email : $this->maskEmail((string) $pqr->email),
+                'telefono' => $isAdmin ? $pqr->telefono : $this->maskPhone((string) $pqr->telefono),
                 'producto_relacionado' => $pqr->producto_relacionado,
                 'descripcion' => $pqr->descripcion,
                 'estado' => $pqr->estado->value,
@@ -174,6 +177,28 @@ class PqrsController extends Controller
                 'total_respuestas' => count($respuestasData),
             ],
         ]);
+    }
+
+    private function maskEmail(string $email): string
+    {
+        $parts = explode('@', $email);
+        if (count($parts) !== 2) {
+            return '***';
+        }
+        [$local, $domain] = $parts;
+        $visible = mb_substr($local, 0, min(2, mb_strlen($local)));
+
+        return $visible.str_repeat('•', max(3, mb_strlen($local) - 2)).'@'.$domain;
+    }
+
+    private function maskPhone(string $phone): string
+    {
+        $len = mb_strlen($phone);
+        if ($len <= 4) {
+            return str_repeat('•', $len);
+        }
+
+        return str_repeat('•', $len - 4).mb_substr($phone, -4);
     }
 
     /**
