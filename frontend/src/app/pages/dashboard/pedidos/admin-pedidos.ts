@@ -669,13 +669,86 @@ export class AdminPedidos implements OnInit {
             })
           );
           this.updatingId.set(null);
+          const escapeHtml = (str: string) => str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+          const safeCodigo = escapeHtml(String(pedido.codigo_pedido || `#${pedido.id}`));
+          const safeFileName = escapeHtml(archivo.name);
+          const sizeLabel = archivo.size >= 1024 * 1024
+            ? `${(archivo.size / (1024 * 1024)).toFixed(2)} MB`
+            : `${Math.max(1, Math.round(archivo.size / 1024))} KB`;
+          const safeUrl = facturaUrl ? escapeHtml(String(facturaUrl)) : '';
+
           Swal.fire({
-            toast: true,
-            position: 'top-end',
-            icon: 'success',
-            title: 'Factura electrónica cargada y visible para el cliente',
-            showConfirmButton: false,
-            timer: 3200
+            width: 480,
+            padding: '28px 26px 24px',
+            background: '#ffffff',
+            title: '',
+            html: `
+              <div style="text-align:center; font-family:'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif; color:#09090b;">
+                <div style="width:62px; height:62px; margin:0 auto 16px; border-radius:18px; background:linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%); border:1.5px solid #86efac; color:#15803d; display:flex; align-items:center; justify-content:center; box-shadow:0 10px 25px rgba(22,163,74,0.16);">
+                  <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                  </svg>
+                </div>
+
+                <span style="display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; font-size:0.7rem; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; margin-bottom:10px;">
+                  Factura Electrónica &bull; ${safeCodigo}
+                </span>
+
+                <h2 style="margin:0 0 8px 0; font-size:1.25rem; font-weight:800; color:#09090b; letter-spacing:-0.02em;">
+                  ¡Factura cargada con éxito!
+                </h2>
+                <p style="margin:0 0 18px 0; font-size:0.86rem; color:#52525b; line-height:1.55;">
+                  El documento fiscal quedó asociado al pedido y ya está disponible para descarga en la cuenta del cliente.
+                </p>
+
+                <div style="display:flex; align-items:center; gap:12px; text-align:left; padding:12px 14px; border-radius:12px; background:#f8fafc; border:1px solid #e2e8f0; margin-bottom:${safeUrl ? '16px' : '4px'};">
+                  <div style="width:40px; height:40px; border-radius:10px; background:#dbeafe; color:#2563eb; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                      <polyline points="14 2 14 8 20 8"></polyline>
+                      <line x1="16" y1="13" x2="8" y2="13"></line>
+                      <line x1="16" y1="17" x2="8" y2="17"></line>
+                    </svg>
+                  </div>
+                  <div style="flex:1; min-width:0;">
+                    <div style="font-size:0.82rem; font-weight:700; color:#09090b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                      ${safeFileName}
+                    </div>
+                    <div style="font-size:0.72rem; color:#16a34a; font-weight:600; margin-top:2px;">
+                      ${sizeLabel} &bull; Visible para el cliente
+                    </div>
+                  </div>
+                </div>
+
+                ${safeUrl ? `
+                  <a href="${safeUrl}" target="_blank" rel="noopener noreferrer"
+                     style="display:inline-flex; align-items:center; justify-content:center; gap:7px; width:100%; box-sizing:border-box; padding:10px 16px; border-radius:10px; background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; font-size:0.82rem; font-weight:700; text-decoration:none;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                      <polyline points="15 3 21 3 21 9"></polyline>
+                      <line x1="10" y1="14" x2="21" y2="3"></line>
+                    </svg>
+                    <span>Ver / Descargar factura cargada</span>
+                  </a>
+                ` : ''}
+              </div>
+            `,
+            confirmButtonText: 'Entendido',
+            confirmButtonColor: '#09090b',
+            didOpen: () => {
+              const confirmBtn = Swal.getConfirmButton();
+              if (confirmBtn) {
+                confirmBtn.style.borderRadius = '10px';
+                confirmBtn.style.padding = '11px 28px';
+                confirmBtn.style.fontWeight = '700';
+                confirmBtn.style.fontSize = '0.86rem';
+              }
+            }
           });
         },
         error: (err) => {
