@@ -11,7 +11,9 @@ return [
 
     'costo_envio_cop' => (float) env('COSTO_ENVIO_COP', 10000),
 
-    'envio_compra_minima_cop' => (float) env('ENVIO_COMPRA_MINIMA_COP', 25000),
+    'envio_compra_minima_cop' => (float) env('ENVIO_COMPRA_MINIMA_COP', 50000),
+
+    'recogida_compra_minima_cop' => (float) env('RECOGIDA_COMPRA_MINIMA_COP', 50000),
 
     'tienda' => [
         'nombre' => (string) env('TIENDA_NOMBRE', 'Plaxtilineas — Sede Principal'),

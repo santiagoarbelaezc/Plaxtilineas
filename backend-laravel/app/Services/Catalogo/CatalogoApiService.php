@@ -140,8 +140,15 @@ final class CatalogoApiService
                 $resolved = $data;
             }
 
+            if ($resolved !== null && ! $this->estaProductoActivo($resolved)) {
+                Cache::forget($cacheKey);
+                Cache::forget($backupKey);
+
+                return null;
+            }
+
             if ($resolved !== null) {
-                Cache::put($cacheKey, $resolved, now()->addSeconds(90));
+                Cache::put($cacheKey, $resolved, now()->addSeconds(30));
                 Cache::put($backupKey, $resolved, now()->addHours(12));
             }
 
@@ -204,13 +211,15 @@ final class CatalogoApiService
         }
 
         try {
-            $http = Http::timeout(10)->acceptJson();
+            $http = Http::timeout(10)
+                ->acceptJson()
+                ->withHeaders(['Cache-Control' => 'no-cache']);
             if (! app()->isProduction()) {
                 $http = $http->withoutVerifying();
             }
 
             $marca = rawurlencode($marcaRaw);
-            $response = $http->get("{$this->baseUrl}/productos/categoria/{$marca}");
+            $response = $http->get("{$this->baseUrl}/productos/categoria/{$marca}", ['_' => time()]);
             if (! $response->successful()) {
                 Log::warning('CatalogoApiService::getProductos — respuesta no exitosa', [
                     'status' => $response->status(),
@@ -230,10 +239,10 @@ final class CatalogoApiService
 
             $filtered = array_values(array_filter(
                 $json['data'],
-                fn (array $prod): bool => $this->productoTienePrecioValido($prod)
+                fn (array $prod): bool => $this->estaProductoActivo($prod) && $this->productoTienePrecioValido($prod)
             ));
 
-            Cache::put($cacheKey, $filtered, now()->addMinutes(5));
+            Cache::put($cacheKey, $filtered, now()->addMinutes(1));
             Cache::put($backupKey, $filtered, now()->addHours(12));
 
             return $filtered;
@@ -256,6 +265,35 @@ final class CatalogoApiService
         Cache::forget("catalogo:producto:{$productoId}");
         $marcaRaw = (string) config('services.catalogo.marca', 'Plaxtilineas');
         Cache::forget('catalogo:productos:'.md5(mb_strtolower($marcaRaw)));
+    }
+
+    /**
+     * Verifica si un producto crudo del catálogo externo está activo y no eliminado.
+     *
+     * @param  array<string, mixed>  $producto
+     */
+    private function estaProductoActivo(array $producto): bool
+    {
+        if (isset($producto['deleted_at']) && trim((string) $producto['deleted_at']) !== '') {
+            return false;
+        }
+        if (array_key_exists('active', $producto) && $producto['active'] !== null && ($producto['active'] === false || (int) $producto['active'] === 0)) {
+            return false;
+        }
+        if (array_key_exists('is_active', $producto) && $producto['is_active'] !== null && ($producto['is_active'] === false || (int) $producto['is_active'] === 0)) {
+            return false;
+        }
+        if (array_key_exists('available', $producto) && $producto['available'] !== null && ($producto['available'] === false || (int) $producto['available'] === 0)) {
+            return false;
+        }
+        if (isset($producto['status']) && is_string($producto['status'])) {
+            $estado = mb_strtolower(trim($producto['status']));
+            if (in_array($estado, ['inactive', 'inactivo', 'deleted', 'eliminado', 'archived', 'archivado', 'draft'], true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -325,7 +363,7 @@ final class CatalogoApiService
     {
         $producto = $this->getProducto($productoId, $fresh);
 
-        if (! $producto) {
+        if (! $producto || ! $this->estaProductoActivo($producto)) {
             return [
                 'disponible' => false,
                 'stock' => 0,

@@ -165,11 +165,13 @@ class PedidoController extends Controller
      */
     public function reglasEnvio(): JsonResponse
     {
-        $compraMinimaDomicilio = (float) config('business.envio_compra_minima_cop', 25000);
+        $compraMinimaDomicilio = (float) config('business.envio_compra_minima_cop', 50000);
+        $compraMinimaRecogida = (float) config('business.recogida_compra_minima_cop', 50000);
 
         return ApiResponse::success([
+            'compra_minima_general' => min($compraMinimaDomicilio, $compraMinimaRecogida),
             'compra_minima_domicilio' => $compraMinimaDomicilio,
-            'compra_minima_recogida' => 0.0,
+            'compra_minima_recogida' => $compraMinimaRecogida,
             'costo_envio' => (float) config('business.costo_envio_cop', 10000),
             'tienda' => config('business.tienda', [
                 'nombre' => 'Plaxtilineas — Sede Principal',

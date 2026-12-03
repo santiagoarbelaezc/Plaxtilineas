@@ -131,17 +131,33 @@ final class CrearDraftPedidoAction
             }
 
             $esRecogida = $tipoEntrega === TipoEntrega::RECOGIDA_TIENDA->value;
-            $compraMinimaDomicilio = (float) config('business.envio_compra_minima_cop', 25000.0);
+            $compraMinimaDomicilio = (float) config('business.envio_compra_minima_cop', 50000.0);
+            $compraMinimaRecogida = (float) config('business.recogida_compra_minima_cop', 50000.0);
 
-            if (! $esRecogida && $subtotal < $compraMinimaDomicilio) {
-                $faltante = max(0, (int) ceil($compraMinimaDomicilio - $subtotal));
-                $minFmt = number_format($compraMinimaDomicilio, 0, ',', '.');
+            if ($esRecogida && $subtotal < $compraMinimaRecogida) {
+                $faltante = max(0, (int) ceil($compraMinimaRecogida - $subtotal));
+                $minFmt = number_format($compraMinimaRecogida, 0, ',', '.');
                 $faltFmt = number_format($faltante, 0, ',', '.');
 
                 throw ValidationException::withMessages([
                     'tipo_entrega' => [
-                        "El envío a domicilio aplica para compras desde \${$minFmt} COP. Agrega \${$faltFmt} más o elige Recoger en tienda (\$0 envío, sin monto mínimo).",
+                        "Para recoger en tienda la compra mínima es de \${$minFmt} COP. Agrega \${$faltFmt} más a tu carrito para continuar.",
                     ],
+                ]);
+            }
+
+            if (! $esRecogida && $subtotal < $compraMinimaDomicilio) {
+                $faltante = max(0, (int) ceil($compraMinimaDomicilio - $subtotal));
+                $minDomFmt = number_format($compraMinimaDomicilio, 0, ',', '.');
+                $minRecFmt = number_format($compraMinimaRecogida, 0, ',', '.');
+                $faltFmt = number_format($faltante, 0, ',', '.');
+
+                $mensaje = $compraMinimaRecogida < $compraMinimaDomicilio && $subtotal >= $compraMinimaRecogida
+                    ? "El envío a domicilio aplica para compras desde \${$minDomFmt} COP. Agrega \${$faltFmt} más o elige Recoger en tienda (\$0 envío, compra mínima \${$minRecFmt} COP)."
+                    : "La compra mínima es de \${$minDomFmt} COP tanto para envío a domicilio como para recoger en tienda. Agrega \${$faltFmt} más para continuar.";
+
+                throw ValidationException::withMessages([
+                    'tipo_entrega' => [$mensaje],
                 ]);
             }
 

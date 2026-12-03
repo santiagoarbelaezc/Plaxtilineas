@@ -41,12 +41,12 @@ beforeEach(function () {
     ]);
 });
 
-test('A3: domicilio con subtotal de 24999 es rechazado con 422 pero recogida en tienda acepta cualquier valor', function () {
+test('A3: domicilio y recogida con subtotal de 49999 son rechazados con 422, recogida desde 50000 es aceptada', function () {
     Sanctum::actingAs($this->cliente);
 
     $producto = Producto::factory()->create([
-        'nombre' => 'Producto Borde 24999',
-        'precio' => 24999.00,
+        'nombre' => 'Producto Borde 49999',
+        'precio' => 49999.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
@@ -61,9 +61,17 @@ test('A3: domicilio con subtotal de 24999 es rechazado con 422 pero recogida en 
     ])->assertStatus(422)
         ->assertJsonValidationErrors(['tipo_entrega']);
 
-    $productoBajo = Producto::factory()->create([
-        'nombre' => 'Producto Recogida 5000',
-        'precio' => 5000.00,
+    $this->postJson('/api/pedidos/draft', [
+        'tipo_entrega' => 'recogida_tienda',
+        'items' => [
+            ['producto_id' => $producto->id, 'cantidad' => 1],
+        ],
+    ])->assertStatus(422)
+        ->assertJsonValidationErrors(['tipo_entrega']);
+
+    $productoValidoRecogida = Producto::factory()->create([
+        'nombre' => 'Producto Recogida 50000',
+        'precio' => 50000.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
@@ -71,14 +79,14 @@ test('A3: domicilio con subtotal de 24999 es rechazado con 422 pero recogida en 
     $this->postJson('/api/pedidos/draft', [
         'tipo_entrega' => 'recogida_tienda',
         'items' => [
-            ['producto_id' => $productoBajo->id, 'cantidad' => 1],
+            ['producto_id' => $productoValidoRecogida->id, 'cantidad' => 1],
         ],
     ])->assertStatus(201)
         ->assertJson([
             'tipo_entrega' => 'recogida_tienda',
-            'subtotal' => 5000,
+            'subtotal' => 50000,
             'costo_envio' => 0,
-            'total' => 5000,
+            'total' => 50000,
         ]);
 });
 
@@ -145,13 +153,13 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
     Sanctum::actingAs($this->cliente);
 
     $producto = Producto::factory()->create([
-        'nombre' => 'Pegante Industrial 25000',
-        'precio' => 25000.00,
+        'nombre' => 'Pegante Industrial 50000',
+        'precio' => 50000.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
 
-    // 1. Crear draft en recogida_tienda (>= 25.000, envío 0)
+    // 1. Crear draft en recogida_tienda (>= 50.000, envío 0)
     $draftRes = $this->postJson('/api/pedidos/draft', [
         'tipo_entrega' => 'recogida_tienda',
         'metodo_pago' => 'wompi',
@@ -161,9 +169,9 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
     ])->assertStatus(201)
         ->assertJson([
             'tipo_entrega' => 'recogida_tienda',
-            'subtotal' => 25000,
+            'subtotal' => 50000,
             'costo_envio' => 0,
-            'total' => 25000,
+            'total' => 50000,
         ]);
 
     $pedidoId = (int) $draftRes->json('pedido_id');
@@ -174,10 +182,10 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
     ])->assertOk();
 
     $ref = (string) $datosPago->json('referencia');
-    $expectedSig = hash('sha256', $ref.'2500000'.'COP'.'audit_integrity_secret_xyz');
+    $expectedSig = hash('sha256', $ref.'5000000'.'COP'.'audit_integrity_secret_xyz');
 
     $datosPago->assertJson([
-        'monto_centavos' => 2500000,
+        'monto_centavos' => 5000000,
         'moneda' => 'COP',
         'firma_integridad' => $expectedSig,
         'firma' => $expectedSig,
@@ -186,7 +194,7 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
     // 3. Simular webhook APPROVED + doble verificación S2S
     $txId = 'tx-audit-recogida-1';
     $timestamp = 1764002000;
-    $checksum = hash('sha256', $txId.'APPROVED'.'2500000'.$timestamp.'audit_events_secret_xyz');
+    $checksum = hash('sha256', $txId.'APPROVED'.'5000000'.$timestamp.'audit_events_secret_xyz');
 
     Http::fake([
         "*/transactions/{$txId}" => Http::response([
@@ -195,7 +203,7 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
                 'status' => 'APPROVED',
                 'reference' => $ref,
                 'currency' => 'COP',
-                'amount_in_cents' => 2500000,
+                'amount_in_cents' => 5000000,
             ],
         ], 200),
     ]);
@@ -210,7 +218,7 @@ test('A7-A8 + B: flujo E2E Wompi para recogida en tienda (envio 0) genera firma 
                 'status' => 'APPROVED',
                 'reference' => $ref,
                 'currency' => 'COP',
-                'amount_in_cents' => 2500000,
+                'amount_in_cents' => 5000000,
             ],
         ],
         'signature' => [
@@ -356,7 +364,7 @@ test('P1: pedido offline no pagado envia correo de solicitud pendiente y NO comp
 
     $producto = Producto::factory()->create([
         'nombre' => 'Rollo Vinilo',
-        'precio' => 25000.00,
+        'precio' => 50000.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
@@ -383,7 +391,7 @@ test('P2: en entorno production se ignora wompi_desarrollo enviado por el client
 
     $producto = Producto::factory()->create([
         'nombre' => 'Malla Prueba Prod',
-        'precio' => 30000.00,
+        'precio' => 50000.00,
         'stock' => 10,
         'controlar_stock' => true,
     ]);
