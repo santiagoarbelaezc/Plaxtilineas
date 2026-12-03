@@ -42,6 +42,11 @@ interface CatalogoProductoApi {
   images?: { url: string; description?: string; is_primary?: boolean }[];
   colors?: string[];
   variants?: CatalogoVarianteApi[];
+  deleted_at?: string | null;
+  active?: boolean | number;
+  is_active?: boolean | number;
+  available?: boolean | number;
+  status?: string | null;
 }
 
 const STORAGE_KEY_PRODUCTOS = 'plaxti_catalogo_cache_v3';
@@ -73,6 +78,8 @@ export class CatalogoService {
   private productosSubject = new BehaviorSubject<ProductoEditable[]>([]);
   public productos$ = this.productosSubject.asObservable();
   private productosCargados = false;
+  private revalidadoEnSesion = false;
+  private sincronizadoConServidor = false;
   private cargando = false;
 
   private categorias$?: Observable<CatalogoCategoria[]>;
@@ -83,9 +90,10 @@ export class CatalogoService {
   private backoffHasta = 0;
   private ultimoFocusRefresh = 0;
   private ultimaCargaProductosMs = 0;
-  private readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
+  private readonly CACHE_TTL_MS = 60_000; // 1 minuto
   private readonly POLL_INTERVAL_MS = 60_000;
-  private readonly FOCUS_COOLDOWN_MS = 60_000;
+  private readonly FOCUS_COOLDOWN_MS = 30_000;
+  private readonly ROUTE_REFRESH_COOLDOWN_MS = 15_000;
 
   constructor(private http: HttpClient) {
     this.hidratarDesdeCache();
@@ -197,6 +205,53 @@ export class CatalogoService {
       this.ultimoEventoId = id;
     }
     this.actualizarStockLocal(productoId, stock);
+  }
+
+  /**
+   * Indica si la lista actual en memoria ya fue confirmada directamente contra la API
+   * en esta sesión (evita purgar carrito o historial usando caché local desactualizada).
+   */
+  public esCatalogoSincronizado(): boolean {
+    return this.sincronizadoConServidor;
+  }
+
+  /**
+   * Fuerza una revalidación en segundo plano al navegar al catálogo si ha pasado
+   * al menos `maxAgeMs` desde la última respuesta del servidor.
+   */
+  public refrescarSiNecesario(maxAgeMs = this.ROUTE_REFRESH_COOLDOWN_MS): void {
+    if (this.cargando || Date.now() < this.backoffHasta) {
+      return;
+    }
+    if (!this.revalidadoEnSesion || Date.now() - this.ultimaCargaProductosMs >= maxAgeMs) {
+      this.cargarProductos();
+    }
+  }
+
+  /**
+   * Verifica estrictamente si un producto recibido de la API está activo (no eliminado/archivado).
+   */
+  private estaProductoActivo(p: CatalogoProductoApi | null | undefined): boolean {
+    if (!p) return false;
+    if (p.deleted_at !== undefined && p.deleted_at !== null && String(p.deleted_at).trim() !== '') {
+      return false;
+    }
+    if (p.active !== undefined && p.active !== null && (p.active === false || Number(p.active) === 0)) {
+      return false;
+    }
+    if (p.is_active !== undefined && p.is_active !== null && (p.is_active === false || Number(p.is_active) === 0)) {
+      return false;
+    }
+    if (p.available !== undefined && p.available !== null && (p.available === false || Number(p.available) === 0)) {
+      return false;
+    }
+    if (typeof p.status === 'string') {
+      const estado = p.status.trim().toLowerCase();
+      if (['inactive', 'inactivo', 'deleted', 'eliminado', 'archived', 'archivado', 'draft'].includes(estado)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -324,11 +379,16 @@ export class CatalogoService {
 
   /**
    * Todos los productos de la marca configurada con emisión reactiva.
-   * Garantiza que NINGÚN componente reciba productos con precio <= 0.
-   * Renueva silenciosamente si la caché local superó el TTL de 5 minutos.
+   * Garantiza que NINGÚN componente reciba productos con precio <= 0 ni eliminados.
+   * En cada carga/recarga de página revalida silenciosamente contra el servidor (Stale-While-Revalidate)
+   * y renueva automáticamente si la caché superó el TTL de 1 minuto.
    */
   getProductos(forzar = false): Observable<ProductoEditable[]> {
-    const debeRenovar = !this.productosCargados || forzar || (this.estaCacheExpirada() && Date.now() >= this.backoffHasta);
+    const debeRenovar =
+      !this.productosCargados ||
+      !this.revalidadoEnSesion ||
+      forzar ||
+      (this.estaCacheExpirada() && Date.now() >= this.backoffHasta);
     if (debeRenovar) {
       this.cargarProductos();
     }
@@ -342,11 +402,12 @@ export class CatalogoService {
     if (this.cargando) return;
     this.cargando = true;
 
-    const url = `${this.baseUrl}/productos/categoria/${encodeURIComponent(this.marca)}`;
+    const url = `${this.baseUrl}/productos/categoria/${encodeURIComponent(this.marca)}?_=${Date.now()}`;
     this.http.get<CatalogoRespuesta<CatalogoProductoApi[]>>(url).pipe(
       map(res => ({
         ok: true,
         productos: (res?.data ?? [])
+          .filter(p => this.estaProductoActivo(p))
           .map(p => this.mapProducto(p))
           .map(p => this.sanitizarProductoConPrecio(p))
           .filter((p): p is ProductoEditable => p !== null)
@@ -360,9 +421,11 @@ export class CatalogoService {
       })
     ).subscribe(({ ok, productos }) => {
       this.cargando = false;
-      if (ok && productos.length > 0) {
+      if (ok) {
         this.erroresConsecutivosSync = 0;
         this.backoffHasta = 0;
+        this.revalidadoEnSesion = true;
+        this.sincronizadoConServidor = true;
         this.ultimaCargaProductosMs = Date.now();
         this.productosCargados = true;
         this.productosSubject.next(productos);
@@ -410,7 +473,7 @@ export class CatalogoService {
   getCategorias(): Observable<CatalogoCategoria[]> {
     if (!this.categorias$) {
       this.categorias$ = this.http
-        .get<CatalogoRespuesta<any[]>>(`${this.baseUrl}/categorias`)
+        .get<CatalogoRespuesta<any[]>>(`${this.baseUrl}/categorias?_=${Date.now()}`)
         .pipe(
           map(res => {
             const list = (res?.data ?? [])

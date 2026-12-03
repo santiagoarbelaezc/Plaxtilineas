@@ -58,15 +58,28 @@ export class CartService {
   constructor() {
     this.loadCart();
 
-    // Mantener el stock de los items del carrito sincronizado con el catálogo en vivo
+    // Mantener el stock y la existencia de los items del carrito sincronizados con el catálogo en vivo
     this.catalogoService.productos$.subscribe(productos => {
-      if (!productos || productos.length === 0) return;
       const items = this.itemsSubject.getValue();
       if (items.length === 0) return;
 
+      const sincronizado = this.catalogoService.esCatalogoSincronizado();
+      if (!sincronizado && (!productos || productos.length === 0)) return;
+
+      const idsActivos = new Set(productos.map(p => Number(p.id)));
+      const itemsFiltrados: CartItem[] = [];
       let changed = false;
+      let removed = false;
+
       for (const item of items) {
-        const fresh = productos.find(p => Number(p.id) === Number(item.producto.id));
+        const prodId = Number(item.producto.id);
+        if (sincronizado && !idsActivos.has(prodId)) {
+          removed = true;
+          changed = true;
+          continue;
+        }
+
+        const fresh = productos.find(p => Number(p.id) === prodId);
         if (fresh && fresh.stock !== undefined && fresh.stock !== item.producto.stock) {
           item.producto = { ...item.producto, stock: fresh.stock };
           if (item.variante) {
@@ -75,15 +88,19 @@ export class CartService {
           item.detalle = this.construirDetalle(item);
           changed = true;
         }
+        itemsFiltrados.push(item);
       }
 
       if (changed) {
         try {
           if (typeof localStorage !== 'undefined') {
-            localStorage.setItem(CartService.STORAGE_KEY, JSON.stringify(items));
+            localStorage.setItem(CartService.STORAGE_KEY, JSON.stringify(itemsFiltrados));
           }
         } catch {}
-        this.itemsSubject.next([...items]);
+        this.itemsSubject.next([...itemsFiltrados]);
+        if (removed && this.authService.isAuthenticated()) {
+          this.syncCartWithBackend(itemsFiltrados);
+        }
       }
     });
 
@@ -610,8 +627,9 @@ export class CartService {
     return 0;
   }
 
-  /** Tarifa plana de envío a domicilio (cuando subtotal >= mínimo) o $0 en recogida en tienda */
-  static readonly COMPRA_MINIMA_DOMICILIO = 25_000;
+  /** Compra mínima unificada de $50.000 COP para envío a domicilio ($10.000) o recogida gratis ($0) en tienda */
+  static readonly COMPRA_MINIMA_DOMICILIO = 50_000;
+  static readonly COMPRA_MINIMA_RECOGIDA = 50_000;
   static readonly COSTO_ENVIO_DOMICILIO = 10_000;
 
   getCostoEnvio(tipoEntrega?: 'domicilio' | 'recogida_tienda'): number {

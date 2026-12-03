@@ -1,8 +1,10 @@
 // src/app/features/products/product-list/product-list.component.ts
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { trigger, transition, style, animate } from '@angular/animations'; 
+import { trigger, transition, style, animate } from '@angular/animations';
+import { Subject, combineLatest } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
 import { ProductoEditable } from '../../../models/producto.model';
 import { ProductosService } from '../../../services/productos.service';
 import { CatalogoService } from '../../../services/catalogo.service';
@@ -29,7 +31,9 @@ import { optimizeForCard } from '../../../utils/cloudinary-optimizer';
     ])
   ]
 })
-export class ProductListComponent implements OnInit {
+export class ProductListComponent implements OnInit, OnDestroy {
+  private destroy$ = new Subject<void>();
+  private lastParamsKey: string | null = null;
   todosLosProductos: ProductoEditable[] = [];
   productos: ProductoEditable[] = [];
   cargando = true;
@@ -61,7 +65,13 @@ export class ProductListComponent implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.catalogoService.refrescarSiNecesario();
     this.cargarCatalogo();
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
   /**
@@ -71,47 +81,51 @@ export class ProductListComponent implements OnInit {
     this.cargando = true;
     this.error = false;
 
-    this.productosService.obtenerProductos().subscribe({
-      next: (prods) => {
-        this.todosLosProductos = prods ?? [];
-        this.cargando = false;
-
-        // Suscribirse a los parámetros de la URL para filtrar
-        this.route.queryParams.subscribe(params => {
+    combineLatest([
+      this.productosService.obtenerProductos(),
+      this.route.queryParams
+    ])
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: ([prods, params]) => {
+          this.todosLosProductos = prods ?? [];
+          this.cargando = false;
           this.procesarParametrosURL(params);
-        });
-      },
-      error: (err) => {
-        console.error('Error al cargar catálogo de productos:', err);
-        this.error = true;
-        this.cargando = false;
-      }
-    });
+        },
+        error: (err) => {
+          console.error('Error al cargar catálogo de productos:', err);
+          this.error = true;
+          this.cargando = false;
+        }
+      });
   }
 
   private procesarParametrosURL(params: any): void {
     const subcatId = parseInt(params['subcategoria_id']);
     const catId = parseInt(params['categoria_id']);
+    const paramsKey = `${isNaN(subcatId) ? '' : subcatId}:${isNaN(catId) ? '' : catId}`;
+    const cambiaronParametros = this.lastParamsKey !== paramsKey;
+    this.lastParamsKey = paramsKey;
 
     if (!isNaN(subcatId)) {
-      this.filtrarPorSubcategoria(subcatId);
+      this.filtrarPorSubcategoria(subcatId, cambiaronParametros);
     } else if (!isNaN(catId)) {
-      this.filtrarPorCategoria(catId);
+      this.filtrarPorCategoria(catId, cambiaronParametros);
     } else {
-      this.mostrarTodos();
+      this.mostrarTodos(cambiaronParametros);
     }
   }
 
-  private mostrarTodos(): void {
+  private mostrarTodos(resetPaginacion = true): void {
     this.productos = [...this.todosLosProductos];
     this.filtroTipo = '';
     this.filtroNombre = '';
     this.categoriaActual = '';
     this.mostrarProductoBackground = false;
-    this.actualizarPaginacion();
+    this.actualizarPaginacion(resetPaginacion);
   }
 
-  private filtrarPorSubcategoria(subcatId: number): void {
+  private filtrarPorSubcategoria(subcatId: number, resetPaginacion = true): void {
     const filtrados = this.todosLosProductos.filter(p => p.subcategoria_id === subcatId);
     this.productos = filtrados;
     this.filtroTipo = 'Subcategoría';
@@ -125,10 +139,10 @@ export class ProductListComponent implements OnInit {
       this.mostrarProductoBackground = false;
     }
 
-    this.actualizarPaginacion();
+    this.actualizarPaginacion(resetPaginacion);
   }
 
-  private filtrarPorCategoria(catId: number): void {
+  private filtrarPorCategoria(catId: number, resetPaginacion = true): void {
     const filtrados = this.todosLosProductos.filter(p => p.categoria_id === catId);
     this.productos = filtrados;
     this.filtroTipo = 'Categoría';
@@ -142,13 +156,17 @@ export class ProductListComponent implements OnInit {
       this.mostrarProductoBackground = false;
     }
 
-    this.actualizarPaginacion();
+    this.actualizarPaginacion(resetPaginacion);
   }
 
-  private actualizarPaginacion(): void {
-    this.currentPage = 1;
+  private actualizarPaginacion(resetYScroll = true): void {
     this.totalPages = Math.ceil(this.productos.length / this.itemsPerPage) || 1;
-    this.hacerScrollSuave();
+    if (resetYScroll) {
+      this.currentPage = 1;
+      this.hacerScrollSuave();
+    } else if (this.currentPage > this.totalPages) {
+      this.currentPage = this.totalPages;
+    }
   }
 
   verTodosLosProductos(): void {

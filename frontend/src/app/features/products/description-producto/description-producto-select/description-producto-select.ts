@@ -14,6 +14,7 @@ import { PrecioCantidadService } from '../../../../services/precio-cantidad.serv
 import { PrecioOfertaService } from '../../../../services/precio-oferta.service';
 import { AddToCartBtnComponent } from '../../../../cart/add-to-cart-btn/add-to-cart-btn.component';
 import { CartService } from '../../../../services/cart.service';
+import { CatalogoService } from '../../../../services/catalogo.service';
 
 @Component({
   selector: 'app-description-producto-select',
@@ -73,10 +74,12 @@ export class DescriptionProductoSelect implements OnInit, OnDestroy {
     private carouselSignalService: CarouselSignalService,
     private precioCantidadService: PrecioCantidadService,
     public precioOfertaService: PrecioOfertaService,
-    private cartService: CartService
+    private cartService: CartService,
+    private catalogoService: CatalogoService
   ) {}
 
   ngOnInit() {
+    this.catalogoService.refrescarSiNecesario();
     // Escuchar cambios en los parámetros de la ruta
     this.subscriptions.push(
       this.route.params.subscribe(params => {
@@ -107,8 +110,14 @@ export class DescriptionProductoSelect implements OnInit, OnDestroy {
     // Escuchar actualizaciones reactivas del catálogo en tiempo real (sin F5)
     this.subscriptions.push(
       this.productosService.obtenerProductos().subscribe(prods => {
-        if (this.producto && prods && prods.length > 0) {
+        if (this.producto && prods) {
           const fresh = prods.find(p => Number(p.id) === Number(this.producto!.id));
+          if (!fresh && this.catalogoService.esCatalogoSincronizado()) {
+            this.producto = null;
+            this.error = true;
+            this.cargando = false;
+            return;
+          }
           if (fresh) {
             this.producto.stock = fresh.stock;
             this.producto.cantidad = fresh.stock ?? 0;

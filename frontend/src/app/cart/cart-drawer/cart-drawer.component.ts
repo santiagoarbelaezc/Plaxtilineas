@@ -132,6 +132,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
         </div>
 
         <div class="border-t border-zinc-100 p-5 bg-white">
+          @if (totalPrice() > 0 && totalPrice() < compraMinimaRecogida) {
+            <div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-snug text-amber-900">
+              Compra mínima: <strong>{{ formatearPrecio(compraMinimaDomicilio) }} COP</strong> (envío o recogida en tienda).
+            </div>
+          }
           <div class="flex justify-between items-baseline mb-4">
             <span class="text-xs font-extrabold uppercase tracking-wider text-zinc-500">Total a Pagar:</span>
             <span class="text-2xl font-extrabold text-[#16a34a] tracking-tight">{{ formatearPrecio(totalPrice()) }}</span>
@@ -193,6 +198,9 @@ export class CartDrawerComponent implements OnInit, OnDestroy {
   private cartService = inject(CartService);
   private routerSub: any;
   private drawerSub: any;
+
+  readonly compraMinimaDomicilio = CartService.COMPRA_MINIMA_DOMICILIO;
+  readonly compraMinimaRecogida = CartService.COMPRA_MINIMA_RECOGIDA;
 
   // Signales para UI dinámica
   items = toSignal(this.cartService.items$, { initialValue: [] });

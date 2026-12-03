@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { CartService } from '../../services/cart.service';
 import { AuthService } from '../../services/auth.service';
 import { ConfiguracionService } from '../../services/configuracion.service';
+import { PedidoService } from '../../services/pedido.service';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavbarComponent } from '../../shared/layout/navbar/navbar.component';
 import { Footer } from '../../shared/layout/footer/footer.component';
@@ -22,10 +23,14 @@ export class CartSummaryComponent implements OnInit {
   private authService = inject(AuthService);
   private router = inject(Router);
   private configuracionService = inject(ConfiguracionService);
+  private pedidoService = inject(PedidoService);
   
   items = toSignal(this.cartService.items$, { initialValue: [] });
   isLoggedIn = signal(false);
   wompiEnabled = signal(true);
+  compraMinimaDomicilio = signal<number>(CartService.COMPRA_MINIMA_DOMICILIO);
+  compraMinimaRecogida = signal<number>(CartService.COMPRA_MINIMA_RECOGIDA);
+  costoEnvioConfig = signal<number>(CartService.COSTO_ENVIO_DOMICILIO);
 
   ngOnInit() {
     this.authService.isLoggedIn.subscribe(val => {
@@ -34,6 +39,21 @@ export class CartSummaryComponent implements OnInit {
     this.configuracionService.wompiEnabled$.subscribe(val => {
       this.wompiEnabled.set(val);
     });
+    this.pedidoService.obtenerReglasEnvio().subscribe({
+      next: (res) => {
+        const data = res?.data ?? res;
+        if (typeof data?.compra_minima_domicilio === 'number') {
+          this.compraMinimaDomicilio.set(data.compra_minima_domicilio);
+        }
+        if (typeof data?.compra_minima_recogida === 'number') {
+          this.compraMinimaRecogida.set(data.compra_minima_recogida);
+        }
+        if (typeof data?.costo_envio === 'number') {
+          this.costoEnvioConfig.set(data.costo_envio);
+        }
+      },
+      error: () => {}
+    });
   }
   
   totalCount = computed(() => {
@@ -41,15 +61,32 @@ export class CartSummaryComponent implements OnInit {
   });
 
   subtotal = computed(() => {
+    this.items();
     return this.cartService.getSubtotal();
   });
 
+  puedeRecogerEnTienda = computed(() => {
+    return this.subtotal() >= this.compraMinimaRecogida();
+  });
+
+  puedeEnviarADomicilio = computed(() => {
+    return this.subtotal() >= this.compraMinimaDomicilio();
+  });
+
+  faltanteRecogida = computed(() => {
+    return Math.max(0, this.compraMinimaRecogida() - this.subtotal());
+  });
+
+  faltanteDomicilio = computed(() => {
+    return Math.max(0, this.compraMinimaDomicilio() - this.subtotal());
+  });
+
   costoEnvio = computed(() => {
-    return this.cartService.getCostoEnvio();
+    return this.puedeEnviarADomicilio() ? this.costoEnvioConfig() : 0;
   });
 
   totalPrice = computed(() => {
-    return this.cartService.getTotalFinal();
+    return this.subtotal() + this.costoEnvio();
   });
 
   showAuthModal = signal(false);
@@ -97,6 +134,9 @@ export class CartSummaryComponent implements OnInit {
   }
 
   iniciarCheckout(): void {
+    if (!this.puedeRecogerEnTienda()) {
+      return;
+    }
     if (!this.authService.isLoggedIn.getValue()) {
       this.showAuthModal.set(true);
       return;

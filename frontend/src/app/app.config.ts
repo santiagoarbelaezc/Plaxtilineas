@@ -22,7 +22,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([authInterceptor])),
     ScrollService, 
     MenuStateService,
-    provideServiceWorker('ngsw-worker.js', {
+    provideServiceWorker('ngsw-worker.js?v=2', {
       enabled: !isDevMode(),
       registrationStrategy: 'registerImmediately'
     })

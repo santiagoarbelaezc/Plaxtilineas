@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { ProductoMenu } from '../models/productoMenu.model';
+import { CatalogoService } from './catalogo.service';
 
 @Injectable({
   providedIn: 'root'
@@ -16,9 +17,33 @@ export class ProductSelectService {
   historialProductos$: Observable<ProductoMenu[]> = 
     this.historialProductosSubject.asObservable();
 
-  constructor(private router: Router) {
+  constructor(private router: Router, private catalogoService: CatalogoService) {
     // Restaurar historial al iniciar
     this.restaurarHistorial();
+
+    // Purgar del historial y selección cualquier producto eliminado del catálogo oficial
+    this.catalogoService.productos$.subscribe(productos => {
+      if (!this.catalogoService.esCatalogoSincronizado()) {
+        return;
+      }
+      const idsActivos = new Set(productos.map(p => Number(p.id)));
+      const historialActual = this.historialProductosSubject.value;
+      const historialFiltrado = historialActual.filter(p => idsActivos.has(Number(p.id)));
+
+      if (historialFiltrado.length !== historialActual.length) {
+        this.historialProductosSubject.next(historialFiltrado);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem('historialProductos', JSON.stringify(historialFiltrado));
+          }
+        } catch {}
+      }
+
+      const seleccionado = this.productoSeleccionadoSubject.value;
+      if (seleccionado && !idsActivos.has(Number(seleccionado.id))) {
+        this.productoSeleccionadoSubject.next(null);
+      }
+    });
   }
 
   private tienePrecioValido(producto: ProductoMenu | null | undefined): boolean {

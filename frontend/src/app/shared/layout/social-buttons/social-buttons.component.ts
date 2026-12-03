@@ -45,6 +45,9 @@ export class SocialButtonsComponent implements OnInit, OnDestroy {
     return this.cartService.getSubtotal();
   });
 
+  readonly compraMinimaDomicilio = CartService.COMPRA_MINIMA_DOMICILIO;
+  readonly compraMinimaRecogida = CartService.COMPRA_MINIMA_RECOGIDA;
+
   costoEnvio = computed(() => {
     this.items();
     return this.cartService.getCostoEnvio();

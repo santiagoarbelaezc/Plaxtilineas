@@ -143,7 +143,13 @@ import { toSignal } from '@angular/core/rxjs-interop';
 
         <!-- Footer / Checkout (Estilo App Móvil Horizontal) -->
         @if (items().length > 0) {
-          <div class="fixed left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-100 p-4 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] flex items-center justify-between gap-4 z-50" style="bottom: 0;">
+          <div class="fixed left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-100 p-4 shadow-[0_-8px_30px_rgba(0,0,0,0.08)] flex flex-col gap-2 z-50" style="bottom: 0;">
+            @if (totalPrice() > 0 && totalPrice() < compraMinimaRecogida) {
+              <div class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] leading-snug text-amber-900 text-center">
+                Compra mínima: <strong>{{ formatearPrecio(compraMinimaDomicilio) }} COP</strong> (envío o recogida en tienda).
+              </div>
+            }
+            <div class="flex items-center justify-between gap-4 w-full">
             <div class="flex flex-col text-left">
               <span class="text-[10px] text-gray-400 font-extrabold uppercase tracking-wider">Total</span>
               <span class="text-lg font-extrabold text-[#16a34a] tracking-tight">{{ formatearPrecio(totalPrice()) }}</span>
@@ -160,6 +166,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
                 <polyline points="12 5 19 12 12 19"></polyline>
               </svg>
             </button>
+            </div>
           </div>
         }
       </div>
@@ -191,6 +198,9 @@ export class MobileCartComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   private routerSub: any;
   private drawerSub: any;
+
+  readonly compraMinimaDomicilio = CartService.COMPRA_MINIMA_DOMICILIO;
+  readonly compraMinimaRecogida = CartService.COMPRA_MINIMA_RECOGIDA;
 
   items = toSignal(this.cartService.items$, { initialValue: [] });
   isLoggedIn = toSignal(this.authService.isLoggedIn, { initialValue: false });

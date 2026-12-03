@@ -152,7 +152,7 @@ import Swal from 'sweetalert2';
               <li>Al confirmar el pago, aceptas los <a routerLink="/terminos" class="modal-link">Términos y Condiciones</a> de Plaxtilineas SAS.</li>
               <li>Los precios incluyen IVA según corresponda a la categoría del producto.</li>
               <li>El despacho se realiza dentro de 1–3 días hábiles tras la confirmación del pago.</li>
-              <li>El costo de envío es de $10.000 COP para despachos dentro de Armenia, Quindío.</li>
+              <li>La compra mínima es de $50.000 COP tanto para <strong>envío a domicilio</strong> (costo de envío $10.000 COP dentro de Armenia, Quindío) como para <strong>recoger en tienda</strong> (envío $0).</li>
               <li>Para despachos fuera del Quindío, el costo se coordinará directamente con el cliente.</li>
               <li>Plaxtilineas SAS se reserva el derecho de cancelar pedidos por razones de stock o fuerza mayor.</li>
             </ul>
@@ -355,7 +355,9 @@ import Swal from 'sweetalert2';
                   <button
                     type="button"
                     class="delivery-mode-card"
-                    [class.selected]="tipoEntrega() === 'recogida_tienda'"
+                    [class.selected]="tipoEntrega() === 'recogida_tienda' && puedeElegirRecogida()"
+                    [class.disabled]="!puedeElegirRecogida()"
+                    [disabled]="!puedeElegirRecogida()"
                     (click)="setTipoEntrega('recogida_tienda')">
                     <div class="delivery-mode-header">
                       <div class="delivery-mode-icon">
@@ -369,12 +371,26 @@ import Swal from 'sweetalert2';
                     </div>
                     <div class="delivery-mode-body">
                       <span class="delivery-mode-title">Recoger en tienda</span>
-                      <span class="delivery-mode-sub">
-                        Sin compra mínima · {{ tiendaInfo().direccion }}, {{ tiendaInfo().ciudad }}
+                      <span class="delivery-mode-sub" *ngIf="puedeElegirRecogida()">
+                        Compra mínima {{ formatPrice(compraMinimaRecogida()) }} · {{ tiendaInfo().direccion }}, {{ tiendaInfo().ciudad }}
+                      </span>
+                      <span class="delivery-mode-locked" *ngIf="!puedeElegirRecogida()">
+                        Compra mínima {{ formatPrice(compraMinimaRecogida()) }} · Te faltan {{ formatPrice(faltanteParaRecogida()) }}
                       </span>
                     </div>
                   </button>
                 </div>
+
+                @if (!cumpleCompraMinimaGeneral()) {
+                  <div style="margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #fffbeb; border: 1.5px solid #fde68a; border-left: 4px solid #d97706; border-radius: 10px; padding: 10px 14px; font-size: 0.82rem; color: #78350f;">
+                    <span>
+                      Tu pedido aún no alcanza la compra mínima de <strong>{{ formatPrice(compraMinimaDomicilio()) }} COP</strong> requerida para envío a domicilio o recoger en tienda. Te faltan <strong>{{ formatPrice(faltanteParaRecogida()) }}</strong>.
+                    </span>
+                    <a routerLink="/productos" style="display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 8px; background: #379045; color: #ffffff; font-size: 0.75rem; font-weight: 700; text-decoration: none; white-space: nowrap;">
+                      Agregar productos &rarr;
+                    </a>
+                  </div>
+                }
 
                 @if (tipoEntrega() === 'recogida_tienda') {
                   <div class="pickup-store-card">
@@ -500,7 +516,7 @@ import Swal from 'sweetalert2';
               <button
                 class="btn-wompi-prominent"
                 (click)="clickBotonPagar()"
-                [disabled]="procesando()"
+                [disabled]="procesando() || !cumpleCompraMinimaGeneral()"
                 id="btn-pagar-principal">
                 @if (procesando()) {
                   <span class="btn-spinner"></span>
@@ -525,10 +541,18 @@ import Swal from 'sweetalert2';
 
                     <div class="wompi-btn-labels">
                       <span class="wompi-btn-title">
-                        {{ metodoSeleccionado() === 'wompi' ? 'Continuar al pago con Wompi' : (metodoSeleccionado() === 'transferencia' ? 'Confirmar Transferencia' : 'Finalizar con Asesor') }}
+                        @if (!cumpleCompraMinimaGeneral()) {
+                          Compra mínima {{ formatPrice(compraMinimaRecogida()) }} COP
+                        } @else {
+                          {{ metodoSeleccionado() === 'wompi' ? 'Continuar al pago con Wompi' : (metodoSeleccionado() === 'transferencia' ? 'Confirmar Transferencia' : 'Finalizar con Asesor') }}
+                        }
                       </span>
                       <span class="wompi-btn-amount">
-                        Total: {{ formatPrice(totalConEnvio()) }} COP &bull; Toca aquí para continuar
+                        @if (!cumpleCompraMinimaGeneral()) {
+                          Te faltan {{ formatPrice(faltanteParaRecogida()) }} (envío a domicilio o recoger en tienda)
+                        } @else {
+                          Total: {{ formatPrice(totalConEnvio()) }} COP &bull; Toca aquí para continuar
+                        }
                       </span>
                     </div>
 
@@ -605,7 +629,8 @@ export class PagoComponent implements OnInit, OnDestroy {
 
   // Modalidad de entrega y reglas dinámicas desde el backend
   tipoEntrega = signal<'domicilio' | 'recogida_tienda'>('domicilio');
-  compraMinimaDomicilio = signal<number>(25000);
+  compraMinimaDomicilio = signal<number>(50000);
+  compraMinimaRecogida = signal<number>(50000);
   costoEnvioConfig = signal<number>(10000);
   tiendaInfo = signal({
     nombre: 'Plaxtilineas — Sede Principal',
@@ -661,6 +686,9 @@ export class PagoComponent implements OnInit, OnDestroy {
         const data = res?.data ?? res;
         if (typeof data?.compra_minima_domicilio === 'number') {
           this.compraMinimaDomicilio.set(data.compra_minima_domicilio);
+        }
+        if (typeof data?.compra_minima_recogida === 'number') {
+          this.compraMinimaRecogida.set(data.compra_minima_recogida);
         }
         if (typeof data?.costo_envio === 'number') {
           this.costoEnvioConfig.set(data.costo_envio);
@@ -725,6 +753,18 @@ export class PagoComponent implements OnInit, OnDestroy {
     return Math.max(0, this.compraMinimaDomicilio() - this.totalPrice());
   }
 
+  puedeElegirRecogida(): boolean {
+    return this.totalPrice() >= this.compraMinimaRecogida();
+  }
+
+  faltanteParaRecogida(): number {
+    return Math.max(0, this.compraMinimaRecogida() - this.totalPrice());
+  }
+
+  cumpleCompraMinimaGeneral(): boolean {
+    return this.puedeElegirRecogida();
+  }
+
   costoEnvioActual(): number {
     return this.tipoEntrega() === 'recogida_tienda' ? 0 : this.costoEnvioConfig();
   }
@@ -735,6 +775,9 @@ export class PagoComponent implements OnInit, OnDestroy {
 
   setTipoEntrega(tipo: 'domicilio' | 'recogida_tienda'): void {
     if (tipo === 'domicilio' && !this.puedeElegirDomicilio()) {
+      return;
+    }
+    if (tipo === 'recogida_tienda' && !this.puedeElegirRecogida()) {
       return;
     }
     this.tipoEntrega.set(tipo);
@@ -820,11 +863,19 @@ export class PagoComponent implements OnInit, OnDestroy {
     if (this.procesando()) return;
     this.errorEnvio.set(null);
 
+    // 0. Validar compra mínima general ($50.000 para envío a domicilio y recoger en tienda)
+    if (!this.cumpleCompraMinimaGeneral()) {
+      this.errorEnvio.set(
+        `La compra mínima es de ${this.formatPrice(this.compraMinimaRecogida())} COP tanto para envío a domicilio como para recoger en tienda. Te faltan ${this.formatPrice(this.faltanteParaRecogida())}.`
+      );
+      return;
+    }
+
     // 1. Validar datos de envío (solo obligatorios para domicilio)
     if (this.tipoEntrega() === 'domicilio') {
       if (!this.puedeElegirDomicilio()) {
         this.tipoEntrega.set('recogida_tienda');
-        this.errorEnvio.set(`El envío a domicilio requiere compras desde ${this.formatPrice(this.compraMinimaDomicilio())}. Seleccionamos recogida en tienda ($ 0, sin monto mínimo).`);
+        this.errorEnvio.set(`El envío a domicilio requiere compras desde ${this.formatPrice(this.compraMinimaDomicilio())}. Seleccionamos recogida en tienda ($ 0, compra mínima ${this.formatPrice(this.compraMinimaRecogida())}).`);
         return;
       }
       if (!this.datosEnvioForm.direccion || !this.datosEnvioForm.direccion.trim()) {
@@ -909,6 +960,14 @@ export class PagoComponent implements OnInit, OnDestroy {
     // 2. Validación antirobot
     if (!this.isHumanVerified()) {
       this.modalAntirobot.set(true);
+      return;
+    }
+
+    // 2b. Validar compra mínima general
+    if (!this.cumpleCompraMinimaGeneral()) {
+      this.errorEnvio.set(
+        `La compra mínima es de ${this.formatPrice(this.compraMinimaRecogida())} COP tanto para envío a domicilio como para recoger en tienda.`
+      );
       return;
     }
 
