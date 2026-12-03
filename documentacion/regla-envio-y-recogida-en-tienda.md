@@ -4,7 +4,7 @@
 
 | Modalidad (`tipo_entrega`) | Compra mínima (subtotal) | Costo de envío | Evidencia de entrega (Admin) |
 | :--- | :--- | :--- | :--- |
-| **`domicilio`** (Envío a domicilio) | **\$50.000 COP** (cualquier ciudad) | **\$10.000 COP** | Obligatoria (foto en Cloudinary) |
+| **`domicilio`** (Envío a domicilio) | **\$50.000 COP** (en el Quindío) | **\$10.000 COP** | Obligatoria (foto en Cloudinary) |
 | **`recogida_tienda`** (Recoger en tienda) | **\$50.000 COP** | **\$0 COP (Gratis)** | Obligatoria (foto en Cloudinary) |
 
 * **Sede de recogida:** Plaxtilineas — Sede Principal (`Cra. 19 #19-35, Armenia, Quindío`).
@@ -41,12 +41,12 @@
 ### Frontend (`Plaxtilineas/frontend`)
 * **Servicio de carrito (`CartService`):** Define `COMPRA_MINIMA_DOMICILIO = 50_000`, `COMPRA_MINIMA_RECOGIDA = 50_000` y `COSTO_ENVIO_DOMICILIO = 10_000`.
 * **Carrito (`/carrito` — `CartSummaryComponent`) y paneles rápidos (`CartDrawerComponent`, `MobileCartComponent`, `SocialButtonsComponent`):**
-  * Muestran el aviso superior de compra mínima de **\$50.000 COP** para envío a domicilio o recogida gratis en tienda, indicando el monto faltante en tiempo real.
+  * Muestran el aviso superior de compra mínima de **\$50.000 COP** para envío a domicilio en el Quindío o recogida gratis en Armenia, indicando el monto faltante en tiempo real.
   * Deshabilitan el botón **Proceder al pago** cuando `subtotal < compraMinimaRecogida`.
 * **Checkout (`/pago` — `PagoComponent`):**
   * Consume `PedidoService.obtenerReglasEnvio()` para sincronizar los montos con el backend.
-  * Deshabilita ambas tarjetas (*Envío a domicilio* y *Recoger en tienda*) y el botón principal de pago si el subtotal es menor a **\$50.000 COP**, mostrando un aviso de monto faltante y enlace directo al catálogo.
-  * Actualiza las condiciones del modal *Términos de la Transacción*.
-* **Inicio y Barra Superior (`EnvioBannerComponent`, `NavbarComponent`):**
-  * Banner en Home sincronizado dinámicamente con `/api/pedidos/reglas-envio` anunciando compra mínima desde **\$50.000 COP** (envío a domicilio o recogida gratis en tienda).
-  * Barra superior (`topbar-promo`) actualizada con el aviso permanente de compra mínima **\$50.000**.
+  * Deshabilita ambas tarjetas (*Envío a domicilio (Quindío)* y *Recoger en tienda*) y el botón principal de pago si el subtotal es menor a **\$50.000 COP**, mostrando un aviso de monto faltante y enlace directo al catálogo.
+  * Indica de forma explícita en el detalle de ítems, el desglose de totales, el botón de pago y el modal de *Términos de la Transacción* que los productos ya tienen el **IVA incluido**.
+* **Inicio, Catálogo y Barra Superior (`EnvioBannerComponent`, `DescriptionProductoSelect`, `NavbarComponent`):**
+  * Banner en Home sincronizado dinámicamente con `/api/pedidos/reglas-envio` anunciando compra mínima desde **\$50.000 COP** con envíos a domicilio en el Quindío (\$10.000) o recogida gratis en Armenia (\$0).
+  * Barra superior (`topbar-promo`) y ficha de producto (`DescriptionProductoSelect`) actualizadas especificando cobertura de envío en el Quindío.
