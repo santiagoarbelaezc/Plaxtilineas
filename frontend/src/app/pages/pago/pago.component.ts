@@ -150,10 +150,10 @@ import Swal from 'sweetalert2';
           <div class="modal-body">
             <ul class="modal-list">
               <li>Al confirmar el pago, aceptas los <a routerLink="/terminos" class="modal-link">Términos y Condiciones</a> de Plaxtilineas SAS.</li>
-              <li>Los precios incluyen IVA según corresponda a la categoría del producto.</li>
+              <li>Todos los productos ya tienen el <strong>IVA incluido</strong> en su precio.</li>
               <li>El despacho se realiza dentro de 1–3 días hábiles tras la confirmación del pago.</li>
-              <li>La compra mínima es de $50.000 COP tanto para <strong>envío a domicilio</strong> (costo de envío $10.000 COP dentro de Armenia, Quindío) como para <strong>recoger en tienda</strong> (envío $0).</li>
-              <li>Para despachos fuera del Quindío, el costo se coordinará directamente con el cliente.</li>
+              <li>La compra mínima es de $50.000 COP tanto para <strong>envío a domicilio en el Quindío</strong> (costo de envío $10.000 COP) como para <strong>recoger en tienda</strong> (envío $0 en Armenia).</li>
+              <li>Para despachos fuera del Quindío, el costo y modalidad se coordinarán directamente con el cliente a través de nuestro asesor.</li>
               <li>Plaxtilineas SAS se reserva el derecho de cancelar pedidos por razones de stock o fuerza mayor.</li>
             </ul>
           </div>
@@ -234,9 +234,9 @@ import Swal from 'sweetalert2';
               <div class="resumen-hero-meta">
                 <span>{{ itemsCarrito().length }} {{ itemsCarrito().length === 1 ? 'producto' : 'productos' }}</span>
                 <span class="meta-dot">·</span>
-                <span>IVA incluido</span>
+                <span>Productos con IVA incluido</span>
                 <span class="meta-dot">·</span>
-                <span>{{ tipoEntrega() === 'recogida_tienda' ? 'Recogida en tienda ($ 0)' : 'Envío a domicilio' }}</span>
+                <span>{{ tipoEntrega() === 'recogida_tienda' ? 'Recogida en tienda ($ 0)' : 'Envío en el Quindío' }}</span>
               </div>
             </div>
 
@@ -256,7 +256,7 @@ import Swal from 'sweetalert2';
                   </div>
                   <div class="item-info-compact">
                     <p class="item-name-compact" [title]="item.producto.nombre">{{ item.producto.nombre }}</p>
-                    <p class="item-variant-compact">{{ item.variante?.nombre || item.producto.subcategoria || 'Referencia estándar' }}</p>
+                    <p class="item-variant-compact">{{ item.variante?.nombre || item.producto.subcategoria || 'Referencia estándar' }} &bull; IVA incluido</p>
                   </div>
                   <div class="item-price-compact">{{ formatPrice(item.precioUnitario * item.cantidad) }}</div>
                 </div>
@@ -271,10 +271,14 @@ import Swal from 'sweetalert2';
                   <span>{{ formatPrice(totalPrice()) }}</span>
                 </div>
                 <div class="total-row-compact">
-                  <span>{{ tipoEntrega() === 'recogida_tienda' ? 'Recogida en tienda' : 'Envío a domicilio' }}</span>
+                  <span>{{ tipoEntrega() === 'recogida_tienda' ? 'Recogida en tienda (Armenia)' : 'Envío a domicilio (Quindío)' }}</span>
                   <span class="text-free-or-price">
                     {{ costoEnvioActual() === 0 ? '$ 0 (Gratis)' : formatPrice(costoEnvioActual()) }}
                   </span>
+                </div>
+                <div class="total-row-compact">
+                  <span>Impuestos (IVA)</span>
+                  <span class="tax-pill-pago">Ya incluido en los productos</span>
                 </div>
                 <div class="total-row-final">
                   <span>Total COP</span>
@@ -342,9 +346,9 @@ import Swal from 'sweetalert2';
                       <span class="delivery-mode-radio"><span class="delivery-mode-dot"></span></span>
                     </div>
                     <div class="delivery-mode-body">
-                      <span class="delivery-mode-title">Envío a domicilio</span>
+                      <span class="delivery-mode-title">Envío a domicilio (Quindío)</span>
                       <span class="delivery-mode-sub" *ngIf="puedeElegirDomicilio()">
-                        Despacho seguro a tu dirección en cualquier ciudad
+                        Despacho seguro a tu dirección en el Quindío
                       </span>
                       <span class="delivery-mode-locked" *ngIf="!puedeElegirDomicilio()">
                         Compra mínima {{ formatPrice(compraMinimaDomicilio()) }} · Te faltan {{ formatPrice(faltanteParaDomicilio()) }}
@@ -384,7 +388,7 @@ import Swal from 'sweetalert2';
                 @if (!cumpleCompraMinimaGeneral()) {
                   <div style="margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: #fffbeb; border: 1.5px solid #fde68a; border-left: 4px solid #d97706; border-radius: 10px; padding: 10px 14px; font-size: 0.82rem; color: #78350f;">
                     <span>
-                      Tu pedido aún no alcanza la compra mínima de <strong>{{ formatPrice(compraMinimaDomicilio()) }} COP</strong> requerida para envío a domicilio o recoger en tienda. Te faltan <strong>{{ formatPrice(faltanteParaRecogida()) }}</strong>.
+                      Tu pedido aún no alcanza la compra mínima de <strong>{{ formatPrice(compraMinimaDomicilio()) }} COP</strong> requerida para envío a domicilio en el Quindío o recoger en tienda. Te faltan <strong>{{ formatPrice(faltanteParaRecogida()) }}</strong>.
                     </span>
                     <a routerLink="/productos" style="display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 8px; background: #379045; color: #ffffff; font-size: 0.75rem; font-weight: 700; text-decoration: none; white-space: nowrap;">
                       Agregar productos &rarr;
@@ -433,7 +437,7 @@ import Swal from 'sweetalert2';
                     </div>
                     <div class="input-compact-row">
                       <div class="input-compact-group">
-                        <label>Ciudad *</label>
+                        <label>Ciudad / Municipio (Quindío) *</label>
                         <input type="text" [(ngModel)]="datosEnvioForm.ciudad" placeholder="Armenia" class="input-compact">
                       </div>
                       <div class="input-compact-group">
@@ -549,9 +553,9 @@ import Swal from 'sweetalert2';
                       </span>
                       <span class="wompi-btn-amount">
                         @if (!cumpleCompraMinimaGeneral()) {
-                          Te faltan {{ formatPrice(faltanteParaRecogida()) }} (envío a domicilio o recoger en tienda)
+                          Te faltan {{ formatPrice(faltanteParaRecogida()) }} (envío en el Quindío o recoger en tienda)
                         } @else {
-                          Total: {{ formatPrice(totalConEnvio()) }} COP &bull; Toca aquí para continuar
+                          Total: {{ formatPrice(totalConEnvio()) }} COP (IVA incluido) &bull; Toca aquí para continuar
                         }
                       </span>
                     </div>
@@ -863,10 +867,10 @@ export class PagoComponent implements OnInit, OnDestroy {
     if (this.procesando()) return;
     this.errorEnvio.set(null);
 
-    // 0. Validar compra mínima general ($50.000 para envío a domicilio y recoger en tienda)
+    // 0. Validar compra mínima general ($50.000 para envío en el Quindío y recoger en tienda)
     if (!this.cumpleCompraMinimaGeneral()) {
       this.errorEnvio.set(
-        `La compra mínima es de ${this.formatPrice(this.compraMinimaRecogida())} COP tanto para envío a domicilio como para recoger en tienda. Te faltan ${this.formatPrice(this.faltanteParaRecogida())}.`
+        `La compra mínima es de ${this.formatPrice(this.compraMinimaRecogida())} COP tanto para envío a domicilio en el Quindío como para recoger en tienda. Te faltan ${this.formatPrice(this.faltanteParaRecogida())}.`
       );
       return;
     }
@@ -875,7 +879,7 @@ export class PagoComponent implements OnInit, OnDestroy {
     if (this.tipoEntrega() === 'domicilio') {
       if (!this.puedeElegirDomicilio()) {
         this.tipoEntrega.set('recogida_tienda');
-        this.errorEnvio.set(`El envío a domicilio requiere compras desde ${this.formatPrice(this.compraMinimaDomicilio())}. Seleccionamos recogida en tienda ($ 0, compra mínima ${this.formatPrice(this.compraMinimaRecogida())}).`);
+        this.errorEnvio.set(`El envío a domicilio en el Quindío requiere compras desde ${this.formatPrice(this.compraMinimaDomicilio())}. Seleccionamos recogida en tienda ($ 0, compra mínima ${this.formatPrice(this.compraMinimaRecogida())}).`);
         return;
       }
       if (!this.datosEnvioForm.direccion || !this.datosEnvioForm.direccion.trim()) {

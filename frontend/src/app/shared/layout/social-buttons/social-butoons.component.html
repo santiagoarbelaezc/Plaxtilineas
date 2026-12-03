@@ -212,12 +212,12 @@
         <span class="summary-line-value">{{ formatearPrecio(subtotal()) }}</span>
       </div>
       <div class="summary-line muted">
-        <span class="summary-line-label">{{ subtotal() >= compraMinimaDomicilio ? 'Costo de envío estimado' : 'Recogida en tienda' }}</span>
+        <span class="summary-line-label">{{ subtotal() >= compraMinimaDomicilio ? 'Envío estimado (Quindío)' : 'Recogida en tienda (Armenia)' }}</span>
         <span class="summary-line-value">{{ subtotal() >= compraMinimaDomicilio ? formatearPrecio(costoEnvio()) : 'Gratis ($ 0)' }}</span>
       </div>
       <div *ngIf="subtotal() > 0 && subtotal() < compraMinimaRecogida"
            style="font-size: 0.72rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 9px; margin-top: 4px; line-height: 1.35;">
-        Compra mínima: <strong>{{ formatearPrecio(compraMinimaDomicilio) }} COP</strong> (envío o recogida en tienda).
+        Compra mínima: <strong>{{ formatearPrecio(compraMinimaDomicilio) }} COP</strong> (envío en el Quindío o recogida en tienda).
       </div>
     </div>
 
@@ -251,7 +251,7 @@
         <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
         <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
       </svg>
-      <span>Pago Seguro SSL &bull; Despachos Nacionales</span>
+      <span>Pago Seguro SSL &bull; Envíos en el Quindío</span>
     </div>
   </div>
 </div>

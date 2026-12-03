@@ -1133,6 +1133,18 @@
   color: #ffffff;
 }
 
+.tax-pill-pago {
+  font-family: var(--font-primary, 'Montserrat', sans-serif);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
 .total-row-final {
   display: flex;
   align-items: center;

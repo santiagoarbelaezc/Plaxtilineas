@@ -134,7 +134,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
         <div class="border-t border-zinc-100 p-5 bg-white">
           @if (totalPrice() > 0 && totalPrice() < compraMinimaRecogida) {
             <div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11.5px] leading-snug text-amber-900">
-              Compra mínima: <strong>{{ formatearPrecio(compraMinimaDomicilio) }} COP</strong> (envío o recogida en tienda).
+              Compra mínima: <strong>{{ formatearPrecio(compraMinimaDomicilio) }} COP</strong> (envío en el Quindío o recogida en tienda).
             </div>
           }
           <div class="flex justify-between items-baseline mb-4">
