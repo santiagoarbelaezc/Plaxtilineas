@@ -154,96 +154,225 @@
   
   <app-root></app-root>
 
-  <!-- PWA Install Prompts (Elegantes) -->
+  <!-- PWA Install Prompts — Estilo Dark Minimal Login Plaxtilineas (Solo Móvil < 768px) -->
   <style>
     .pwa-banner {
       position: fixed;
-      bottom: 24px;
+      bottom: calc(16px + env(safe-area-inset-bottom, 0px));
       left: 50%;
       transform: translateX(-50%) translateY(150%);
-      width: calc(100% - 32px);
-      max-width: 400px;
-      background: rgba(15, 23, 42, 0.95);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 20px;
-      padding: 16px 20px;
+      width: calc(100% - 24px);
+      max-width: 410px;
+      background:
+        radial-gradient(ellipse 90% 60% at 50% 0%, rgba(55, 144, 69, 0.22) 0%, transparent 72%),
+        #09090b;
+      border: 1.5px solid #27272a;
+      border-radius: 18px;
+      padding: 18px 16px 16px;
       display: flex;
-      align-items: center;
-      gap: 16px;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(55, 144, 69, 0.14);
       z-index: 9999;
-      color: white;
-      transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
-      font-family: 'Montserrat', sans-serif;
+      color: #ffffff;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.32s ease;
+      font-family: 'Mulish', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      box-sizing: border-box;
     }
+
+    .pwa-banner::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, #379045 0%, #4ade80 100%);
+    }
+
     .pwa-banner.show {
       transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      pointer-events: auto;
     }
+
+    .pwa-header-row {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding-right: 30px;
+    }
+
     .pwa-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      background: white;
-      padding: 4px;
-      object-fit: contain;
+      width: 52px;
+      height: 52px;
+      border-radius: 13px;
+      background: #000000;
+      border: 1.5px solid rgba(74, 222, 128, 0.32);
+      box-shadow: 0 8px 20px -6px rgba(55, 144, 69, 0.45);
+      object-fit: cover;
       flex-shrink: 0;
     }
+
     .pwa-content {
       flex: 1;
+      min-width: 0;
     }
+
+    .pwa-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      margin-bottom: 5px;
+      border-radius: 999px;
+      background: rgba(55, 144, 69, 0.16);
+      border: 1px solid rgba(74, 222, 128, 0.28);
+      color: #86efac;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .pwa-kicker-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 8px rgba(74, 222, 128, 0.85);
+    }
+
     .pwa-title {
-      font-size: 14px;
-      font-weight: 700;
-      margin: 0 0 4px 0;
-      letter-spacing: -0.2px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      color: #ffffff;
+      margin: 0 0 3px 0;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
     }
+
     .pwa-desc {
-      font-size: 12px;
-      color: #94a3b8;
+      font-size: 12.5px;
+      color: #a1a1aa;
       margin: 0;
-      line-height: 1.4;
+      line-height: 1.42;
     }
+
+    .pwa-actions-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
     .pwa-btn {
-      background: white;
-      color: #0f172a;
-      border: none;
-      border-radius: 20px;
-      padding: 8px 16px;
-      font-size: 13px;
-      font-weight: 700;
+      flex: 1;
+      min-height: 44px;
+      background: #379045;
+      color: #ffffff;
+      border: 1.5px solid #379045;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
       cursor: pointer;
-      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 10px 24px -8px rgba(55, 144, 69, 0.55);
+      transition: background-color 0.2s ease, transform 0.2s ease;
     }
+
+    .pwa-btn:active {
+      background: #2c7337;
+      transform: scale(0.98);
+    }
+
+    .pwa-btn-secondary {
+      min-height: 44px;
+      background: #141416;
+      color: #a1a1aa;
+      border: 1.5px solid #27272a;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .pwa-btn-secondary:active {
+      background: #1e1e22;
+      color: #ffffff;
+    }
+
+    .pwa-ios-steps {
+      background: #121215;
+      border: 1px solid #27272a;
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      color: #d4d4d8;
+      line-height: 1.48;
+    }
+
+    .pwa-ios-steps strong {
+      color: #ffffff;
+      font-weight: 700;
+    }
+
     .pwa-close {
       position: absolute;
-      top: -10px;
-      right: -10px;
-      width: 24px;
-      height: 24px;
-      background: #334155;
-      border: 2px solid #0f172a;
-      border-radius: 50%;
-      color: white;
-      font-size: 14px;
+      top: 12px;
+      right: 12px;
+      width: 28px;
+      height: 28px;
+      background: #141416;
+      border: 1.5px solid #27272a;
+      border-radius: 8px;
+      color: #a1a1aa;
+      font-size: 13px;
+      font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       line-height: 1;
+      transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .pwa-close:active {
+      background: #27272a;
+      color: #ffffff;
+      border-color: #3f3f46;
     }
     
     /* iOS Icon Helper */
     .ios-share-icon {
       display: inline-block;
-      width: 14px;
-      height: 14px;
-      vertical-align: middle;
-      margin: 0 2px;
+      width: 15px;
+      height: 15px;
+      vertical-align: -2px;
+      margin: 0 3px;
       fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
+      stroke: #4ade80;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
 
     /* Ocultar modal flotante PWA en desktop (pantallas >= 768px) */
@@ -255,25 +384,42 @@
   </style>
 
   <!-- Banner Android -->
-  <div id="android-pwa-banner" class="pwa-banner">
-    <div class="pwa-close" onclick="closeAndroidPwa()">✕</div>
-    <img src="icons/icon-192x192.png?v=2" alt="Plaxtilineas App" class="pwa-icon">
-    <div class="pwa-content">
-      <h4 class="pwa-title">Plaxtilineas App</h4>
-      <p class="pwa-desc">Instala nuestra app para una mejor experiencia de compra.</p>
+  <div id="android-pwa-banner" class="pwa-banner" role="dialog" aria-label="Instalar aplicación Plaxtilineas">
+    <button type="button" class="pwa-close" onclick="closeAndroidPwa()" aria-label="Cerrar aviso">✕</button>
+    <div class="pwa-header-row">
+      <img src="icons/icon-192x192.png?v=2" alt="Plaxtilineas App" class="pwa-icon">
+      <div class="pwa-content">
+        <span class="pwa-kicker"><span class="pwa-kicker-dot"></span>App Oficial</span>
+        <h4 class="pwa-title">Plaxtilineas en tu celular</h4>
+        <p class="pwa-desc">Compra más rápido, consulta pedidos y accede al catálogo desde tu pantalla de inicio.</p>
+      </div>
     </div>
-    <button class="pwa-btn" id="btn-install-pwa">Instalar</button>
+    <div class="pwa-actions-row">
+      <button type="button" class="pwa-btn-secondary" onclick="closeAndroidPwa()">Ahora no</button>
+      <button type="button" class="pwa-btn" id="btn-install-pwa">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Instalar App</span>
+      </button>
+    </div>
   </div>
 
   <!-- Banner iOS -->
-  <div id="ios-pwa-banner" class="pwa-banner">
-    <div class="pwa-close" onclick="closeIosPwa()">✕</div>
-    <img src="icons/icon-192x192.png?v=2" alt="Plaxtilineas App" class="pwa-icon">
-    <div class="pwa-content">
-      <h4 class="pwa-title">Añadir al inicio</h4>
-      <p class="pwa-desc">
-        Toca el ícono <svg class="ios-share-icon" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M12 3v13M8 7l4-4 4 4"/></svg> y selecciona <strong>"Agregar a Inicio"</strong>.
-      </p>
+  <div id="ios-pwa-banner" class="pwa-banner" role="dialog" aria-label="Añadir Plaxtilineas a pantalla de inicio">
+    <button type="button" class="pwa-close" onclick="closeIosPwa()" aria-label="Cerrar aviso">✕</button>
+    <div class="pwa-header-row">
+      <img src="icons/icon-192x192.png?v=2" alt="Plaxtilineas App" class="pwa-icon">
+      <div class="pwa-content">
+        <span class="pwa-kicker"><span class="pwa-kicker-dot"></span>App Oficial</span>
+        <h4 class="pwa-title">Instala Plaxtilineas</h4>
+        <p class="pwa-desc">Accede más rápido a tus compras y pedidos desde tu inicio.</p>
+      </div>
+    </div>
+    <div class="pwa-ios-steps">
+      Toca el ícono <svg class="ios-share-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M12 3v13M8 7l4-4 4 4"/></svg> <strong>Compartir</strong> en Safari y selecciona <strong>"Agregar a Inicio"</strong>.
     </div>
   </div>
 
