@@ -195,6 +195,21 @@
   gap: 18px;
 }
 
+.form-section-card {
+  display: contents;
+}
+
+.perfil-mobile-sticky-tabs,
+.brand-mobile-logout-btn {
+  display: none;
+}
+
+.brand-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .form-section-heading {
   font-family: var(--font-primary, 'Montserrat', sans-serif);
   font-size: 0.8rem;
@@ -773,63 +788,325 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════
-   RESPONSIVIDAD
+   RESPONSIVIDAD — DISEÑO MÓVIL DEDICADO (ESCRITORIO > 960px INTACTO)
    ═══════════════════════════════════════════════════════════════════ */
 @media (max-width: 960px) {
   .perfil-wrapper {
     height: auto;
     min-height: 100dvh;
     overflow: visible;
+    background: #f4f5f7;
   }
 
   .perfil-grid {
     grid-template-columns: 1fr;
+    grid-template-rows: auto auto 1fr;
     height: auto;
     min-height: 100dvh;
     overflow: visible;
+    background: #f4f5f7;
   }
 
+  /* 1. App Header Compacto Verde Plaxtilineas */
   .perfil-brand-col {
     grid-column: 1;
     grid-row: 1;
     height: auto;
-    overflow: visible;
-    padding: 24px 20px;
+    overflow: hidden;
+    padding: 16px 16px 18px;
+    gap: 14px;
+    justify-content: flex-start;
   }
 
-  .brand-quick-nav {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 8px;
+  .perfil-isotipo-watermark {
+    width: 190px;
+    right: -36px;
+    bottom: -34px;
+    opacity: 0.16;
   }
 
-  .brand-nav-item {
-    flex: 1 1 auto;
-    width: auto;
-    padding: 10px 14px;
+  .brand-logo-img {
+    height: 34px;
+  }
+
+  .brand-store-btn {
+    padding: 7px 11px;
+    font-size: 0.72rem;
+    border-radius: 9px;
+  }
+
+  .brand-mobile-logout-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 11px;
+    background: rgba(220, 38, 38, 0.24);
+    border: 1px solid rgba(254, 202, 202, 0.35);
+    border-radius: 9px;
+    color: #ffffff;
+    font-family: var(--font-primary, 'Montserrat', sans-serif);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+  }
+
+  .brand-mobile-logout-btn:active {
+    background: rgba(220, 38, 38, 0.45);
+  }
+
+  .brand-user-hero {
+    gap: 10px;
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+
+  .brand-avatar-row {
+    gap: 12px;
+  }
+
+  .brand-avatar-circle {
+    width: 48px;
+    height: 48px;
+    border-radius: 13px;
+    font-size: 1.15rem;
+  }
+
+  .brand-user-name {
+    font-size: 1.12rem;
+    margin-bottom: 2px;
+  }
+
+  .brand-user-email {
     font-size: 0.82rem;
+    overflow-wrap: anywhere;
   }
 
-  .perfil-main-col {
+  .brand-user-summary-pills {
+    gap: 6px;
+  }
+
+  .summary-pill {
+    padding: 4px 10px;
+    font-size: 0.74rem;
+  }
+
+  /* Ocultar nav y footer de escritorio arriba en móvil */
+  .brand-quick-nav,
+  .brand-footer-block {
+    display: none;
+  }
+
+  /* 2. Barra de Tabs Sticky de 3 columnas iguales */
+  .perfil-mobile-sticky-tabs {
     grid-column: 1;
     grid-row: 2;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid #e4e4e7;
+    box-shadow: 0 4px 14px -8px rgba(9, 9, 11, 0.14);
+  }
+
+  .mobile-tab-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 52px;
+    padding: 8px 6px;
+    background: #f4f5f7;
+    border: 1.5px solid transparent;
+    border-radius: 12px;
+    color: #52525b;
+    font-family: var(--font-primary, 'Montserrat', sans-serif);
+    font-size: 0.73rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .mobile-tab-btn fa-icon {
+    font-size: 0.95rem;
+  }
+
+  .mobile-tab-btn.active {
+    background: #09090b;
+    border-color: #09090b;
+    color: #ffffff;
+    box-shadow: 0 6px 14px -6px rgba(9, 9, 11, 0.4);
+  }
+
+  .mobile-tab-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mobile-tab-badge {
+    position: absolute;
+    top: -6px;
+    right: -13px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #379045;
+    color: #ffffff;
+    font-size: 0.64rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid #ffffff;
+  }
+
+  .mobile-tab-btn.active .mobile-tab-badge {
+    background: #4ade80;
+    color: #09090b;
+    border-color: #09090b;
+  }
+
+  /* 3. Contenido Principal Móvil */
+  .perfil-main-col {
+    grid-column: 1;
+    grid-row: 3;
     height: auto;
     overflow: visible;
-    padding: 28px 20px 44px;
+    background: #f4f5f7;
+    padding: 18px 14px calc(36px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .perfil-flow-container {
+    gap: 16px;
+  }
+
+  /* Ocultar top bar redundante en móvil */
+  .perfil-top-bar {
+    display: none;
+  }
+
+  .perfil-header {
+    gap: 4px;
+    padding: 0 2px;
+  }
+
+  .perfil-title {
+    font-size: 1.42rem;
+    line-height: 1.18;
+  }
+
+  .perfil-subtitle {
+    font-size: 0.88rem;
+    line-height: 1.45;
   }
 }
 
 @media (max-width: 640px) {
+  .dash-form {
+    gap: 14px;
+  }
+
+  .form-section-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    background: #ffffff;
+    border: 1.5px solid #e4e4e7;
+    border-radius: 16px;
+    padding: 18px 16px;
+    box-shadow: 0 2px 8px -4px rgba(9, 9, 11, 0.06);
+  }
+
+  .form-section-divider {
+    display: none;
+  }
+
   .form-grid {
     grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .form-group label {
+    font-size: 0.72rem;
+  }
+
+  .form-input,
+  .form-select {
+    font-size: 16px;
+    min-height: 48px;
+    padding: 12px 14px;
+    border-radius: 11px;
+  }
+
+  .field-hint {
+    font-size: 0.76rem;
+    line-height: 1.35;
+  }
+
+  .form-actions-row {
+    padding-top: 2px;
   }
 
   .btn-dash-primary {
     width: 100%;
+    min-width: 0;
+    min-height: 52px;
+    padding: 14px 20px;
+    font-size: 0.86rem;
+    border-radius: 13px;
+  }
+
+  .perfil-modal-overlay {
+    padding: 14px;
+  }
+
+  .perfil-modal-card {
+    padding: 26px 20px 22px;
+    border-radius: 18px;
+  }
+
+  .perfil-modal-icon-ring {
+    width: 58px;
+    height: 58px;
+    margin-bottom: 14px;
+  }
+
+  .modal-check-svg {
+    width: 58px;
+    height: 58px;
+  }
+
+  .perfil-modal-title {
+    font-size: 1.3rem;
+  }
+
+  .perfil-modal-desc {
+    font-size: 0.9rem;
+    margin-bottom: 20px;
   }
 
   .perfil-modal-actions {
-    flex-direction: column;
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+
+  .perfil-modal-btn-primary,
+  .perfil-modal-btn-secondary {
+    width: 100%;
+    min-height: 48px;
   }
 }

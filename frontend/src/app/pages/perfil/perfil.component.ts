@@ -107,76 +107,81 @@ interface PerfilModalState {
             <!-- 1. Datos Personales y Dirección (Unificados) -->
             <section *ngIf="activeTab() === 'datos'" class="perfil-pane">
               <form #profileForm="ngForm" (ngSubmit)="guardarCambios()" class="dash-form">
-                <div class="form-section-heading">Información personal</div>
-                <div class="form-grid">
-                  <div class="form-group">
-                    <label for="nombre">Nombre <span class="required">*</span></label>
-                    <input id="nombre" type="text" [(ngModel)]="form.nombre" name="nombre" required minlength="2" placeholder="Tu nombre" class="form-input">
-                  </div>
+                <div class="form-section-card">
+                  <div class="form-section-heading">Información personal</div>
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label for="nombre">Nombre <span class="required">*</span></label>
+                      <input id="nombre" type="text" [(ngModel)]="form.nombre" name="nombre" required minlength="2" placeholder="Tu nombre" class="form-input">
+                    </div>
 
-                  <div class="form-group">
-                    <label for="apellidos">Apellidos <span class="required">*</span></label>
-                    <input id="apellidos" type="text" [(ngModel)]="form.apellidos" name="apellidos" required minlength="2" placeholder="Tus apellidos" class="form-input">
-                  </div>
+                    <div class="form-group">
+                      <label for="apellidos">Apellidos <span class="required">*</span></label>
+                      <input id="apellidos" type="text" [(ngModel)]="form.apellidos" name="apellidos" required minlength="2" placeholder="Tus apellidos" class="form-input">
+                    </div>
 
-                  <div class="form-group">
-                    <label for="tipo_documento">Tipo de identificación</label>
-                    <select id="tipo_documento" [(ngModel)]="form.tipo_documento" name="tipo_documento" class="form-select">
-                      <option value="CC">C.C. (Cédula de Ciudadanía)</option>
-                      <option value="NIT">NIT (Empresa / Persona Jurídica)</option>
-                    </select>
-                  </div>
+                    <div class="form-group">
+                      <label for="tipo_documento">Tipo de identificación</label>
+                      <select id="tipo_documento" [(ngModel)]="form.tipo_documento" name="tipo_documento" class="form-select">
+                        <option value="CC">C.C. (Cédula de Ciudadanía)</option>
+                        <option value="NIT">NIT (Empresa / Persona Jurídica)</option>
+                      </select>
+                    </div>
 
-                  <div class="form-group">
-                    <label for="numero_documento">
-                      {{ form.tipo_documento === 'NIT' ? 'Número de NIT' : 'Número de Cédula (C.C.)' }}
-                    </label>
-                    <input
-                      id="numero_documento"
-                      type="text"
-                      [(ngModel)]="form.numero_documento"
-                      name="numero_documento"
-                      pattern="[0-9]{5,15}(-[0-9])?"
-                      [placeholder]="form.tipo_documento === 'NIT' ? 'Ej: 900123456-7' : 'Ej: 1094912345'"
-                      class="form-input">
-                    <span class="field-hint">5 a 15 dígitos (en NIT puedes incluir dígito de verificación, ej. 900123456-7).</span>
-                  </div>
+                    <div class="form-group">
+                      <label for="numero_documento">
+                        {{ form.tipo_documento === 'NIT' ? 'Número de NIT' : 'Número de Cédula (C.C.)' }}
+                      </label>
+                      <input
+                        id="numero_documento"
+                        type="text"
+                        [(ngModel)]="form.numero_documento"
+                        name="numero_documento"
+                        pattern="[0-9]{5,15}(-[0-9])?"
+                        [placeholder]="form.tipo_documento === 'NIT' ? 'Ej: 900123456-7' : 'Ej: 1094912345'"
+                        class="form-input">
+                      <span class="field-hint">5 a 15 dígitos (en NIT puedes incluir dígito de verificación, ej. 900123456-7).</span>
+                    </div>
 
-                  <div class="form-group">
-                    <label for="telefono">Teléfono de contacto <span class="required">*</span></label>
-                    <input id="telefono" type="tel" [(ngModel)]="form.telefono" name="telefono" required pattern="[0-9]{7,15}" placeholder="Ej: 3001234567" class="form-input">
-                    <span class="field-hint">Solo números, entre 7 y 15 dígitos.</span>
-                  </div>
+                    <div class="form-group">
+                      <label for="telefono">Teléfono de contacto <span class="required">*</span></label>
+                      <input id="telefono" type="tel" [(ngModel)]="form.telefono" name="telefono" required pattern="[0-9]{7,15}" placeholder="Ej: 3001234567" class="form-input">
+                      <span class="field-hint">Solo números, entre 7 y 15 dígitos.</span>
+                    </div>
 
-                  <div class="form-group">
-                    <label for="edad">Edad <span class="required">*</span></label>
-                    <input id="edad" type="number" [(ngModel)]="form.edad" name="edad" required min="0" max="120" placeholder="Tu edad" class="form-input">
+                    <div class="form-group">
+                      <label for="edad">Edad <span class="required">*</span></label>
+                      <input id="edad" type="number" [(ngModel)]="form.edad" name="edad" required min="0" max="120" placeholder="Tu edad" class="form-input">
+                    </div>
                   </div>
                 </div>
 
                 <div class="form-section-divider"></div>
-                <div class="form-section-heading">Dirección de entrega</div>
 
-                <div class="form-grid">
-                  <div class="form-group full-width">
-                    <label for="direccion">Dirección completa <span class="required">*</span></label>
-                    <input id="direccion" type="text" [(ngModel)]="form.direccion" name="direccion" required minlength="5" placeholder="Ej: Calle 37 N #20-85" class="form-input">
-                  </div>
+                <div class="form-section-card">
+                  <div class="form-section-heading">Dirección de entrega</div>
 
-                  <div class="form-group">
-                    <label for="departamento">Departamento <span class="required">*</span></label>
-                    <select id="departamento" [(ngModel)]="form.departamento" name="departamento" required (change)="onDepartamentoChange()" class="form-select">
-                      <option value="">Selecciona departamento</option>
-                      <option *ngFor="let dept of departamentosList" [value]="dept">{{ dept }}</option>
-                    </select>
-                  </div>
+                  <div class="form-grid">
+                    <div class="form-group full-width">
+                      <label for="direccion">Dirección completa <span class="required">*</span></label>
+                      <input id="direccion" type="text" [(ngModel)]="form.direccion" name="direccion" required minlength="5" placeholder="Ej: Calle 37 N #20-85" class="form-input">
+                    </div>
 
-                  <div class="form-group">
-                    <label for="ciudad">Ciudad / Municipio <span class="required">*</span></label>
-                    <select id="ciudad" [(ngModel)]="form.ciudad" name="ciudad" required [disabled]="!form.departamento" class="form-select">
-                      <option value="">Selecciona ciudad o municipio</option>
-                      <option *ngFor="let ciudad of ciudadesDisponibles" [value]="ciudad">{{ ciudad }}</option>
-                    </select>
+                    <div class="form-group">
+                      <label for="departamento">Departamento <span class="required">*</span></label>
+                      <select id="departamento" [(ngModel)]="form.departamento" name="departamento" required (change)="onDepartamentoChange()" class="form-select">
+                        <option value="">Selecciona departamento</option>
+                        <option *ngFor="let dept of departamentosList" [value]="dept">{{ dept }}</option>
+                      </select>
+                    </div>
+
+                    <div class="form-group">
+                      <label for="ciudad">Ciudad / Municipio <span class="required">*</span></label>
+                      <select id="ciudad" [(ngModel)]="form.ciudad" name="ciudad" required [disabled]="!form.departamento" class="form-select">
+                        <option value="">Selecciona ciudad o municipio</option>
+                        <option *ngFor="let ciudad of ciudadesDisponibles" [value]="ciudad">{{ ciudad }}</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
 
@@ -202,6 +207,27 @@ interface PerfilModalState {
           </div>
         </main>
 
+        <!-- BARRA DE TABS STICKY SOLO MÓVIL (OCULTA EN ESCRITORIO > 960px) -->
+        <nav class="perfil-mobile-sticky-tabs" aria-label="Navegación de mi cuenta">
+          <button type="button" class="mobile-tab-btn" [class.active]="activeTab() === 'datos'" (click)="setTab('datos')">
+            <fa-icon [icon]="faUser"></fa-icon>
+            <span>Perfil</span>
+          </button>
+
+          <button type="button" class="mobile-tab-btn" [class.active]="activeTab() === 'pedidos'" (click)="setTab('pedidos')">
+            <span class="mobile-tab-icon-wrap">
+              <fa-icon [icon]="faShoppingBag"></fa-icon>
+              <span class="mobile-tab-badge" *ngIf="pedidosCount() > 0">{{ pedidosCount() }}</span>
+            </span>
+            <span>Pedidos</span>
+          </button>
+
+          <button type="button" class="mobile-tab-btn" [class.active]="activeTab() === 'configuracion'" (click)="setTab('configuracion')">
+            <fa-icon [icon]="faKey"></fa-icon>
+            <span>Seguridad</span>
+          </button>
+        </nav>
+
         <!-- COLUMNA DERECHA (FIJA SIN SCROLL): FRANJA DEGRADADO VERDE → CARBÓN + ISOTIPO -->
         <aside class="perfil-brand-col">
           <img
@@ -218,10 +244,16 @@ interface PerfilModalState {
                 alt="Plaxtilineas"
                 class="brand-logo-img" />
             </a>
-            <a routerLink="/" class="brand-store-btn" title="Ir a la tienda">
-              <fa-icon [icon]="faStore"></fa-icon>
-              <span>Tienda</span>
-            </a>
+            <div class="brand-top-actions">
+              <a routerLink="/" class="brand-store-btn" title="Ir a la tienda">
+                <fa-icon [icon]="faStore"></fa-icon>
+                <span>Tienda</span>
+              </a>
+              <button type="button" class="brand-mobile-logout-btn" (click)="logout()" title="Cerrar Sesión" aria-label="Cerrar Sesión">
+                <fa-icon [icon]="faSignOutAlt"></fa-icon>
+                <span>Salir</span>
+              </button>
+            </div>
           </div>
 
           <!-- Resumen del Cliente -->
